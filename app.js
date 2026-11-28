@@ -337,7 +337,7 @@
     var m = /[?&]login=(ok|error|off)/.exec(location.search);
     if (!m) return;
     history.replaceState(null, "", location.pathname + location.hash);
-    if (m[1] === "ok" && loggedIn()) { toast("Ты вошёл!"); runPending(); }
+    if (m[1] === "ok" && loggedIn()) { var hadPending = false; try { hadPending = !!sessionStorage.getItem("ms-pending"); } catch (e) {} if (hadPending) { toast("Ты вошёл!"); runPending(); } else welcome(false); }
     else if (m[1] === "error") toast("Не удалось войти. Попробуй ещё раз.", true);
     else toast("Этот способ входа пока не настроен", true);
   }
@@ -570,7 +570,7 @@
 
     function done(r) {
       if (!r.ok) return toast(r.data.error || "Не удалось войти", true);
-      load().then(function () { closeModal(); toast("Ты вошёл!"); if (after) after(); });
+      load().then(function () { closeModal(); if (after) { toast("Ты вошёл!"); after(); } else welcome(false); });
     }
     var cap = function (box, set) { if (S.captcha) renderCaptcha(box, set); };
 
@@ -623,7 +623,7 @@
         if (c.length !== 6) return toast("Код — 6 цифр", true);
         api("POST", "/api/auth/register/verify", { email: regMail, code: c }).then(function (r) {
           if (!r.ok) return toast(r.data.error || "Не получилось", true);
-          load().then(function () { closeModal(); toast("Аккаунт создан!"); if (after) after(); });
+          load().then(function () { closeModal(); if (after) { toast("Аккаунт создан!"); after(); } else welcome(true); });
         });
       };
       $("#regVerify").addEventListener("click", regVerify);
@@ -690,6 +690,19 @@
       e.preventDefault();
       api("POST", "/api/auth/dev", { name: $("#devName").value }).then(done);
     });
+  }
+
+  // после входа — что дальше
+  function welcome(isNew) {
+    var all = allNoms().filter(function (n) { return n.nominees.length; }), done = all.filter(function (n) { return S.myVotes[n.id]; }).length;
+    var list = "<li>Голосуй в каждой номинации — один голос, до конца этапа его можно поменять" + (all.length ? " (ты проголосовал в " + done + " из " + all.length + ")" : "") + "</li>" +
+      (S.stage !== 2 ? "<li>Предлагай своих номинантов — форма внизу страницы</li>" : "") +
+      (S.giveaway && !S.giveaway.winner ? "<li>Участвуй в розыгрыше: " + esc(S.giveaway.prize || S.giveaway.title) + "</li>" : "");
+    var body = openModal('<div class="confirm">' + H2(isNew ? "Аккаунт создан!" : "Ты вошёл!") +
+      '<p class="m-sub">Ты на сайте как <b>' + esc(S.me.name) + "</b>. Теперь можно:</p><ul class=\"wl\">" + list + "</ul>" +
+      '<div class="c-btns"><button class="btn btn-gold btn-xl" type="button" id="wGo" autofocus>К номинациям</button><button class="btn" type="button" id="wClose">Позже</button></div></div>', "sm");
+    $("#wGo", body).addEventListener("click", function () { closeModal(); var t = $("#noms"); if (t) t.scrollIntoView({ behavior: "smooth" }); });
+    $("#wClose", body).addEventListener("click", closeModal);
   }
 
   // аккаунт: ник, почта, смена пароля

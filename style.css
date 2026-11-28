@@ -628,7 +628,7 @@ button.who:hover b{color:var(--gold,#ffd34d)}
 }
 
 /* выезжающий ярлычок справа: снег, музыка, звуки */
-.fx{position:fixed;right:0;top:50%;z-index:45;display:flex;align-items:center;transform:translate(calc(100% - 40px),-50%);transition:transform .25s steps(5)}
+.fx{position:fixed;right:0;top:50%;z-index:45;display:flex;align-items:center;transform:translate(calc(100% - 40px),-50%);transition:transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform}
 .fx.open{transform:translate(0,-50%)}
 .fx-tab{flex:none;display:grid;place-items:center;width:40px;height:52px;padding:0;border:0;cursor:pointer;color:#fff;background:var(--violet);box-shadow:inset 3px 3px 0 rgba(255,255,255,.25),inset -3px -3px 0 rgba(0,0,0,.3)}
 .fx-tab:hover{filter:brightness(1.15)}
@@ -639,3 +639,5 @@ button.who:hover b{color:var(--gold,#ffd34d)}
 .fx .snd{width:34px;height:34px}
 .fx .snd svg{width:18px;height:18px}
 @media (prefers-reduced-motion:reduce){.fx{transition:none}}
+.wl{margin:0 0 18px;padding-left:20px;text-align:left;color:var(--text);line-height:1.5}
+.wl li{margin:6px 0}

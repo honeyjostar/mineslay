@@ -798,7 +798,7 @@
     }
     size(); addEventListener("resize", size);
     for (var i = 0; i < 90; i++) stars.push({ x: Math.random(), y: Math.random() * .7, s: Math.random() < .2 ? 3 : 2, p: Math.random() * 6 });
-    var COLORS = ["#c084fc", "#a855f7", "#e879f9", "#7c3aed", "#f0abfc"];
+    var COLORS = ["#add3c1", "#8cc0a8", "#a5cdba", "#77b095", "#c7e0d4"];
     for (var j = 0; j < 14; j++) P.push(spawn(true)); // немного фиолетовых искр — основной снег из видео
     function spawn(any) {
       return { x: Math.random(), y: any ? Math.random() : 1.02, v: .0006 + Math.random() * .0012, s: 2 + Math.floor(Math.random() * 3) * 2, c: COLORS[Math.floor(Math.random() * COLORS.length)], d: Math.random() * 6 };

@@ -138,7 +138,7 @@
     tr.innerHTML = '<div class="tk-half">' + half + '</div><div class="tk-half" aria-hidden="true">' + half + "</div>";
     requestAnimationFrame(function () {
       var w = tr.firstChild.offsetWidth || 1000;
-      tr.style.animationDuration = Math.round(w / 55) + "s"; // ~55 пикселей в секунду
+      tr.style.animationDuration = Math.round(w / 25) + "s"; // ~25 пикселей в секунду — успеваешь рассмотреть
     });
   }
 

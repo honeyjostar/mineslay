@@ -519,7 +519,7 @@ button,input,select,textarea{font:inherit;color:inherit}
   .car .side{display:none}
   .car{grid-template-columns:1fr}
   .g2 .stage{height:180px}
-  .art.aw-big{height:240px}
+  .art.aw.aw-big{height:250px}
   .art.aw{height:190px}
   .art.aw img,.g4 .art.aw img{width:180px;height:180px}
   .art.aw-big img{width:235px;height:235px}

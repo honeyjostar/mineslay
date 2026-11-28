@@ -655,3 +655,16 @@ button.who:hover b{color:var(--gold,#ffd34d)}
   .fx{top:auto;bottom:96px;transform:translate(calc(100% - 40px),0)}
   .fx.open{transform:translate(0,0)}
 }
+
+/* бегущая строка партнёров под шапкой */
+.ticker{position:relative;height:36px;overflow:hidden;border-top:1px solid var(--line);background:rgba(13,18,16,.92);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.tk-track{display:flex;width:max-content;height:100%;animation:tk 30s linear infinite}
+.tk-half{display:flex;align-items:center;gap:56px;padding-right:56px;height:100%}
+.ticker:hover .tk-track{animation-play-state:paused}
+.tk-track .hb img{height:24px;width:auto;display:block}
+@keyframes tk{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.tk-track{animation:none}}
+.top.has-tk~main .hero{padding-top:146px}
+html:has(.top.has-tk){scroll-padding-top:112px}
+@media (max-width:860px){.top.has-tk~main .hero{padding-top:132px}}

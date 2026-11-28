@@ -188,6 +188,11 @@ setSetting("require_tg", "0");
 
 // дата церемонии: 17 декабря 2026, 17:17:17 МСК (один раз для уже созданной базы; дальше меняется в админке)
 // разово: Kadro ведёт на страницу релизов GitHub, Чайхана — в Discord
+// разово: ссылка Spotlight
+if (getSetting("links_v2", "") !== "1") {
+  q("UPDATE sponsors SET url=? WHERE name='Spotlight' AND (url='' OR url='https://t.me/')").run("https://t.me/spotlight_smp");
+  setSetting("links_v2", "1");
+}
 if (getSetting("links_v1", "") !== "1") {
   q("UPDATE sponsors SET url=? WHERE name='Kadro' AND url LIKE '%/releases/download/%'").run("https://github.com/honeyjostar/kadro/releases/latest");
   q("UPDATE sponsors SET url=? WHERE name='Чайхана' AND (url='' OR url='https://t.me/')").run("https://discord.gg/6YffBNyEnk");

@@ -99,6 +99,6 @@ module.exports = {
     { name: "Зерчу", descr: "Телеграм-канал Zerchu17.", url: "https://t.me/zerchu", tg: "@zerchu", check: 1, img: "/sponsors/zerchu.png" },
     { name: "Норвол", descr: "Телеграм-канал norvol_.", url: "https://t.me/norvol_translate", tg: "@norvol_translate", check: 1, img: "/sponsors/norvol.png" },
     { name: "Чайхана", descr: "Minecraft-сервер — партнёр премии.", url: "https://discord.gg/6YffBNyEnk", tg: "", check: 0, img: "/sponsors/chaihana-logo.webp", banner: "/sponsors/chaihana-top.webp" },
-    { name: "Spotlight", descr: "Minecraft-сервер — партнёр премии.", url: "https://t.me/", tg: "", check: 0, img: "/sponsors/spotlight.png" }
+    { name: "Spotlight", descr: "Minecraft-сервер — партнёр премии.", url: "https://t.me/spotlight_smp", tg: "", check: 0, img: "/sponsors/spotlight.png" }
   ]
 };

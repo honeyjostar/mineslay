@@ -195,7 +195,7 @@
   }
   // Ссылка на файл (.exe и т.п.) — это «Скачать», а не «Подписаться»
   function isDl(u) { return /\.(exe|msi|dmg|zip|apk)(\?|#|$)/i.test(u || ""); }
-  function spCta(s) { return isDl(s.url) ? "Скачать" : "Подписаться"; }
+  function spCta(s) { return isDl(s.url) || /github\.com\/[^/]+\/[^/]+\/releases/.test(s.url || "") ? "Скачать" : /discord\.(gg|com)/.test(s.url || "") ? "Зайти" : "Подписаться"; }
   function spLink(s) { return 'href="' + esc(s.url || "#") + '"' + (isDl(s.url) ? " download" : ' target="_blank" rel="noopener"'); }
   function spAv(s) { return s.img ? '<span class="av img"><img src="' + esc(s.img) + '" alt=""></span>' : '<span class="av">' + avatar(s.name) + "</span>"; }
   function banner(s) {

@@ -95,10 +95,10 @@ module.exports = {
   // Ссылки-заглушки поменяй в админке.
   sponsors: [
     { name: "Divain7", descr: "YouTube-канал Divain7 — ролики и стримы.", url: "https://www.youtube.com/@Divain7", tg: "", check: 0, img: "/sponsors/divain7.png" },
-    { name: "Kadro", descr: "Бесплатный видеоредактор — CapCut Pro, который работает в России.", url: "https://github.com/honeyjostar/kadro/releases/download/v1.1.0/Kadro-Setup-1.1.0.exe", tg: "@kadroOffical", check: 1, img: "/sponsors/kadro.png", banner: "/sponsors/kadro-top.webp" },
+    { name: "Kadro", descr: "Бесплатный видеоредактор — CapCut Pro, который работает в России.", url: "https://github.com/honeyjostar/kadro/releases/latest", tg: "@kadroOffical", check: 1, img: "/sponsors/kadro.png", banner: "/sponsors/kadro-top.webp" },
     { name: "Зерчу", descr: "Телеграм-канал Zerchu17.", url: "https://t.me/zerchu", tg: "@zerchu", check: 1, img: "/sponsors/zerchu.png" },
     { name: "Норвол", descr: "Телеграм-канал norvol_.", url: "https://t.me/norvol_translate", tg: "@norvol_translate", check: 1, img: "/sponsors/norvol.png" },
-    { name: "Чайхана", descr: "Minecraft-сервер — партнёр премии.", url: "https://t.me/", tg: "", check: 0, img: "/sponsors/chaihana-logo.webp", banner: "/sponsors/chaihana-top.webp" },
+    { name: "Чайхана", descr: "Minecraft-сервер — партнёр премии.", url: "https://discord.gg/6YffBNyEnk", tg: "", check: 0, img: "/sponsors/chaihana-logo.webp", banner: "/sponsors/chaihana-top.webp" },
     { name: "Spotlight", descr: "Minecraft-сервер — партнёр премии.", url: "https://t.me/", tg: "", check: 0, img: "/sponsors/spotlight.png" }
   ]
 };

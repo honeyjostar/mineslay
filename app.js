@@ -105,9 +105,6 @@
     if (loggedIn()) h += '<button class="who" type="button" id="accBtn" title="Аккаунт: ' + esc(S.me.name) + '"><b>' + esc(S.me.name) + '</b></button><button class="btn btn-sm" type="button" id="logout">Выйти</button>';
     else h += '<button class="btn btn-sm btn-main" type="button" id="loginBtn">Войти</button>';
     $("#acc").innerHTML = h;
-    var sup = $("#supLink");
-    sup.hidden = !S.links.support; if (S.links.support) sup.href = S.links.support;
-    $("#socTop").innerHTML = socials();
     $("#socFoot").innerHTML = socials();
   }
 
@@ -524,8 +521,14 @@
   // Свой аккаунт: ник + почта + пароль (почта подтверждается кодом). Плюс VK/Google/Яндекс/Twitch/Telegram, если подключены ключи.
   function openLogin(after, pending, onlyTg) {
     var L = S.login, mail = L.email || L.dev;
-    var social = function (p, cls, ic, label) { return L[p] ? '<a class="btn ' + cls + '" href="/auth/' + p + '" data-oauth>' + ic + label + "</a>" : ""; };
-    var h = H2("Вход и регистрация");
+    onlyTg = false; // вход через Telegram убран: только почта, VK и Google
+    // кнопка VK/Google: настоящая, если в .env есть ключи; в тестовом режиме — тестовый вход; иначе её нет
+    var social = function (p, cls, ic, label) {
+      if (L[p]) return '<a class="btn ' + cls + '" href="/auth/' + p + '" data-oauth>' + ic + label + "</a>";
+      return L.dev ? '<button class="btn ' + cls + '" type="button" data-test="' + p + '">' + ic + label + "</button>" : "";
+    };
+    var soc = social("vk", "btn-vk", ICON.vk, "Войти через VK ID") + social("google", "btn-google", IC_G, "Войти через Google");
+    var h = H2("Вход и регистрация") + (soc ? '<div class="logins">' + soc + '</div><p class="or"><span>или по почте</span></p>' : "");
     if (!onlyTg) {
       h += '<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="in" aria-selected="true">Вход</button>' +
         '<button type="button" role="tab" data-tab="reg" aria-selected="false">Регистрация</button></div>' +
@@ -559,13 +562,8 @@
           '<p style="margin:10px 0 0"><button class="link" type="button" id="regBack">Изменить данные</button></p></div></form>'
           : '<p class="err">Регистрация по почте заработает, когда администратор настроит отправку писем (SMTP в .env).</p>') + "</div>";
     }
-    var soc = (L.telegram ? '<div class="tgbox" id="tgbox"><span class="note">Загружаем кнопку Telegram…</span></div>' : "") + (onlyTg ? "" :
-      social("vk", "btn-vk", ICON.vk, "VK ID") + social("google", "btn-google", IC_G, "Google") +
-      social("yandex", "btn-google", IC_Y, "Яндекс") + social("twitch", "btn-twitch", IC_T, "Twitch"));
-    if (soc) h += (onlyTg ? "" : '<p class="or"><span>или через</span></p>') + '<div class="logins more">' + soc + "</div>";
-    if (L.dev && !onlyTg) h += '<details class="devlogin"><summary>Тестовый режим (для разработки)</summary>' +
-      '<p class="note">Включён DEV_LOGIN. Ключи VK/Google ещё не подключены, а без SMTP код с почты показывается прямо на экране. На боевом сайте DEV_LOGIN выключить.</p>' +
-      '<div class="logins more">' + ["vk", "google", "telegram"].map(function (p) { return '<button class="btn btn-sm" type="button" data-test="' + p + '">Тест ' + ({ vk: "VK", google: "Google", telegram: "Telegram" })[p] + "</button>"; }).join("") + "</div>" +
+    if (L.dev) h += '<details class="devlogin"><summary>Тестовый режим (для разработки)</summary>' +
+      '<p class="note">Включён DEV_LOGIN: ключи VK/Google ещё не подключены, поэтому их кнопки входят тестовым аккаунтом, а без SMTP код с почты показывается прямо на экране. На боевом сайте DEV_LOGIN выключить.</p>' +
       '<form id="devForm" style="margin-top:10px"><input id="devName" maxlength="32" placeholder="Вход по нику" required><button class="btn btn-main" type="submit">Войти</button></form></details>';
     h += '<p class="note" style="margin-top:14px">Один аккаунт — один голос в каждой номинации. Пароль хранится только в зашифрованном виде.</p>';
     openModal(h, "sm");
@@ -636,7 +634,7 @@
     }
 
     window.onTelegramAuth = function (user) { api("POST", "/api/auth/telegram", user).then(done); };
-    if (L.telegram) {
+    if (L.telegram && $("#tgbox")) {
       var sc = document.createElement("script");
       sc.async = true; sc.src = "https://telegram.org/js/telegram-widget.js?22";
       sc.setAttribute("data-telegram-login", L.bot); sc.setAttribute("data-size", "large");
@@ -857,6 +855,14 @@
     m.innerHTML = svg10(IC_SND.note); m.classList.toggle("off", !SND.music); m.setAttribute("aria-pressed", SND.music); m.title = SND.music ? "Музыка: вкл" : "Музыка: выкл";
   }
   function savePref(k, v) { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} }
+  // ярлычок сбоку: открыть/закрыть панель
+  (function () {
+    var fx = $("#fx"), tab = $("#fxTab");
+    function set(o) { fx.classList.toggle("open", o); tab.setAttribute("aria-expanded", o); }
+    tab.addEventListener("click", function () { set(!fx.classList.contains("open")); });
+    document.addEventListener("click", function (e) { if (!fx.contains(e.target)) set(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") set(false); });
+  })();
   renderSnd(); loadClick(); // звук клика загружаем заранее, чтобы первый же клик был слышен
   $("#sndBtn").addEventListener("click", function () { SND.click = !SND.click; savePref("ms-sound", SND.click); renderSnd(); clickSound(); });
   $("#musBtn").addEventListener("click", function () { SND.music = !SND.music; savePref("ms-music", SND.music); renderSnd(); music(SND.music); });

@@ -30,22 +30,29 @@
       <a class="m-only" href="#suggest">Предложить номинанта</a>
       <div class="m-only hads-m" id="hadsM"></div>
     </nav>
-    <div class="mid">
-      <div class="hads" id="hadsL"></div>
-      <a class="logo" href="#top" aria-label="MineSlay — наверх"><span class="t1">MINE</span><span class="t2">SLAY</span></a>
+    <div class="hads hl" id="hadsL"></div>
+    <a class="logo" href="#top" aria-label="MineSlay — наверх"><span class="t1">MINE</span><span class="t2">SLAY</span></a>
+    <div class="rside">
       <div class="hads" id="hadsR"></div>
-    </div>
-    <div class="right">
-      <button class="snd" id="snowBtn" type="button" aria-label="Снег" aria-pressed="true"></button>
-      <button class="snd" id="musBtn" type="button" aria-label="Музыка на фоне" aria-pressed="true"></button>
-      <button class="snd" id="sndBtn" type="button" aria-label="Звук кликов" aria-pressed="true"></button>
-      <a class="sup" id="supLink" href="#" target="_blank" rel="noopener" hidden>Поддержка</a>
-      <span class="socs" id="socTop"></span>
-      <div class="acc" id="acc"></div>
-      <button class="burger" id="burger" type="button" aria-label="Меню" aria-expanded="false" aria-controls="nav"><i></i><i></i><i></i></button>
+      <div class="right">
+        <div class="acc" id="acc"></div>
+        <button class="burger" id="burger" type="button" aria-label="Меню" aria-expanded="false" aria-controls="nav"><i></i><i></i><i></i></button>
+      </div>
     </div>
   </div>
 </header>
+
+<!-- выезжающий ярлычок: снег, музыка, звуки -->
+<div class="fx" id="fx">
+  <button class="fx-tab" id="fxTab" type="button" aria-expanded="false" aria-controls="fxPanel" title="Снег, музыка и звуки">
+    <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M3 0h7v2H5v6H4v1H3v1H1V9H0V7h1V6h2zM8 2h2v5H9v1H8v1H6V8H5V6h1V5h2z"/></svg>
+  </button>
+  <div class="fx-panel" id="fxPanel" role="group" aria-label="Снег, музыка и звуки">
+    <div class="fx-row"><button class="snd" id="snowBtn" type="button" aria-pressed="true"></button><label for="snowBtn">Снег</label></div>
+    <div class="fx-row"><button class="snd" id="musBtn" type="button" aria-pressed="true"></button><label for="musBtn">Музыка</label></div>
+    <div class="fx-row"><button class="snd" id="sndBtn" type="button" aria-pressed="true"></button><label for="sndBtn">Звуки</label></div>
+  </div>
+</div>
 
 <main>
   <section class="hero" id="top">

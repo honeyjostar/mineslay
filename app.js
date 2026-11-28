@@ -121,15 +121,29 @@
     }
     $("#heroStrip").innerHTML = partners(true);
     $("#footPartners").innerHTML = partners(false);
-    // баннеры в шапке: по бокам от логотипа — первый слева, второй справа и т.д.
-    var bl = S.sponsors.filter(function (s) { return s.banner; }).map(function (s) {
-      return '<a class="hb" ' + spLink(s) + ' title="' + esc(s.name) + '"><img src="' + esc(s.banner) + '" alt="' + esc(s.name) + '"></a>';
-    }), ads = bl.join("");
-    $("#hadsL").innerHTML = bl.filter(function (x, i) { return i % 2 === 0; }).join("");
-    $("#hadsR").innerHTML = bl.filter(function (x, i) { return i % 2 === 1; }).join("");
-    $("#hadsM").innerHTML = ads;
-    $("#hdr").classList.toggle("has-ads", !!ads);
+    renderTicker();
   }
+
+  // Бегущая строка под шапкой: баннеры партнёров плывут справа налево по кругу (наведение — пауза)
+  function renderTicker() {
+    var list = S.sponsors.filter(function (s) { return s.banner; }), tk = $("#ticker"), tr = $("#tkTrack");
+    tk.hidden = !list.length; $("#hdr").classList.toggle("has-tk", !!list.length);
+    if (!list.length) return;
+    var one = list.map(function (s) {
+      return '<a class="hb" ' + spLink(s) + ' title="' + esc(s.name) + '"><img src="' + esc(s.banner) + '" alt="' + esc(s.name) + '"></a>';
+    }).join("");
+    // повторяем набор, пока он не станет шире экрана, и удваиваем — тогда сдвиг на половину даёт бесшовный круг
+    var reps = Math.max(1, Math.ceil(window.innerWidth / (list.length * 220)) + 1), half = "";
+    for (var i = 0; i < reps; i++) half += one;
+    tr.innerHTML = '<div class="tk-half">' + half + '</div><div class="tk-half" aria-hidden="true">' + half + "</div>";
+    requestAnimationFrame(function () {
+      var w = tr.firstChild.offsetWidth || 1000;
+      tr.style.animationDuration = Math.round(w / 55) + "s"; // ~55 пикселей в секунду
+    });
+  }
+
+  var tkW = window.innerWidth;
+  window.addEventListener("resize", function () { if (Math.abs(window.innerWidth - tkW) > 200 && S.sponsors) { tkW = window.innerWidth; renderTicker(); } });
 
   // Логотипы партнёров как у SLAY: картинка, если загружена, иначе пиксельная плашка с названием
   function partners(withCap) {

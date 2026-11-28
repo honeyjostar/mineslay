@@ -645,3 +645,13 @@ button.who:hover b{color:var(--gold,#ffd34d)}
 /* зелёная гамма: на светлых шалфейных кнопках и плашках — тёмный текст, чтобы читалось */
 .btn-main,.tabs button[aria-selected=true],.fx-tab,.pick-btn,.arr:hover,.sp .av,.adw .av,.side-tab .av{color:#0d1a14;text-shadow:none}
 .btn-main svg,.fx-tab svg{color:#0d1a14}
+/* отсчёт из 4 ячеек на телефоне: без двоеточий, ячейки делят ширину */
+@media (max-width:520px){
+  .hero-cd .cd{width:100%;max-width:380px;margin:0 auto;gap:6px}
+  .hero-cd .cd i{display:none}
+  .hero-cd .cd-c{flex:1;min-width:0;padding:8px 2px 6px}
+  .hero-cd .cd-c b{font-size:clamp(26px,9vw,40px)}
+  .hero-cd .cd-c small{font-size:11px}
+  .fx{top:auto;bottom:96px;transform:translate(calc(100% - 40px),0)}
+  .fx.open{transform:translate(0,0)}
+}

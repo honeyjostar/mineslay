@@ -113,7 +113,12 @@
   function renderHero() {
     var d = S.event.at ? new Date(S.event.at) : null, hd = $("#heroDate");
     hd.hidden = !d;
-    if (d) hd.textContent = d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+    // дата и время всегда по Москве, где бы ни был зритель
+    if (d) {
+      var msk = new Date(d.getTime() + 3 * 36e5), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+      hd.textContent = msk.getUTCDate() + " " + MONTHS[msk.getUTCMonth()] + " " + msk.getUTCFullYear() + " · " +
+        p2(msk.getUTCHours()) + ":" + p2(msk.getUTCMinutes()) + ":" + p2(msk.getUTCSeconds()) + " МСК";
+    }
     $("#heroStrip").innerHTML = partners(true);
     $("#footPartners").innerHTML = partners(false);
     // баннеры в шапке: по бокам от логотипа — первый слева, второй справа и т.д.
@@ -294,11 +299,11 @@
         box.innerHTML = '<p class="cd-live">Церемония идёт!</p>' + (S.event.stream ? '<a class="btn btn-main" href="' + esc(S.event.stream) + '" target="_blank" rel="noopener">Смотреть трансляцию</a>' : "");
         clearInterval(cdT); return;
       }
-      var d = Math.floor(left / 864e5), h = Math.floor(left % 864e5 / 36e5), m = Math.floor(left % 36e5 / 6e4);
+      var d = Math.floor(left / 864e5), h = Math.floor(left % 864e5 / 36e5), m = Math.floor(left % 36e5 / 6e4), sec = Math.floor(left % 6e4 / 1000);
       box.innerHTML = '<small class="cd-cap">До начала премии</small><div class="cd">' + cell(d, plural(d, "день", "дня", "дней")) + '<i aria-hidden="true">:</i>' +
-        cell(h, plural(h, "час", "часа", "часов")) + '<i aria-hidden="true">:</i>' + cell(m, plural(m, "минута", "минуты", "минут")) + "</div>";
+        cell(h, plural(h, "час", "часа", "часов")) + '<i aria-hidden="true">:</i>' + cell(m, plural(m, "минута", "минуты", "минут")) + '<i aria-hidden="true">:</i>' + cell(sec, plural(sec, "секунда", "секунды", "секунд")) + "</div>";
     }
-    tick(); cdT = setInterval(tick, 20000);
+    tick(); cdT = setInterval(tick, 1000);
   }
 
   // ---------- предложка: выбор номинации ----------

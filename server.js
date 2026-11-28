@@ -1,0 +1,1238 @@
+// MineSlay — сервер премии.
+// Node.js 22.13+ (встроенный SQLite), единственная зависимость — express.
+"use strict";
+
+const express = require("express");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
+
+// ---------- Настройки из .env ----------
+const PORT = Number(process.env.PORT || 3000);
+const BOT_TOKEN = process.env.BOT_TOKEN || "";            // токен бота от @BotFather
+const BOT_USERNAME = (process.env.BOT_USERNAME || "").replace(/^@/, "");
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";  // пароль входа в /admin
+const ADMIN_TG_IDS = (process.env.ADMIN_TG_IDS || "").split(",").map(s => s.trim()).filter(Boolean);
+// Почты админов через запятую: аккаунт, зарегистрированный (или вошедший кодом) на эту почту, — сразу админ
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+const DEV_LOGIN = process.env.DEV_LOGIN === "1";           // вход без Telegram — ТОЛЬКО для теста на своём ПК
+const PROD = process.env.NODE_ENV === "production";
+const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, ""); // адрес сайта для OAuth
+
+// Вход через Google и Twitch (OAuth)
+const OAUTH = {
+  google: {
+    id: process.env.GOOGLE_CLIENT_ID || "", secret: process.env.GOOGLE_CLIENT_SECRET || "",
+    auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token",
+    scope: "openid email profile", extra: { prompt: "select_account" }
+  },
+  twitch: {
+    id: process.env.TWITCH_CLIENT_ID || "", secret: process.env.TWITCH_CLIENT_SECRET || "",
+    auth: "https://id.twitch.tv/oauth2/authorize", token: "https://id.twitch.tv/oauth2/token",
+    scope: "user:read:email", extra: { force_verify: "true" }
+  },
+  yandex: {
+    id: process.env.YANDEX_CLIENT_ID || "", secret: process.env.YANDEX_CLIENT_SECRET || "",
+    auth: "https://oauth.yandex.ru/authorize", token: "https://oauth.yandex.ru/token",
+    scope: "", extra: { force_confirm: "yes" }
+  },
+  vk: { // VK ID (OAuth 2.1 с PKCE, секрет не нужен)
+    id: process.env.VK_CLIENT_ID || "", secret: "-", pkce: true,
+    auth: "https://id.vk.com/authorize", token: "https://id.vk.com/oauth2/auth",
+    scope: "vkid.personal_info", extra: {}
+  }
+};
+const oauthOn = (p) => !!(OAUTH[p] && OAUTH[p].id && OAUTH[p].secret);
+
+// Вход по коду на почту (SMTP)
+const SMTP = {
+  host: process.env.SMTP_HOST || "", port: Number(process.env.SMTP_PORT || 465),
+  user: process.env.SMTP_USER || "", pass: process.env.SMTP_PASS || "",
+  from: process.env.SMTP_FROM || process.env.SMTP_USER || ""
+};
+const EMAIL_ON = !!(SMTP.host && SMTP.user && SMTP.pass) || DEV_LOGIN; // в DEV-режиме код печатается в консоль
+
+// Капча: yandex (SmartCaptcha) или turnstile (Cloudflare)
+const CAPTCHA = {
+  provider: (process.env.CAPTCHA_PROVIDER || "").toLowerCase(),
+  site: process.env.CAPTCHA_SITE_KEY || "", secret: process.env.CAPTCHA_SECRET || ""
+};
+const CAPTCHA_ON = ["yandex", "turnstile"].includes(CAPTCHA.provider) && !!CAPTCHA.site && !!CAPTCHA.secret;
+
+const DATA = path.join(__dirname, "data");
+const UPLOADS = path.join(DATA, "uploads");
+fs.mkdirSync(UPLOADS, { recursive: true });
+
+// ---------- База ----------
+const db = new DatabaseSync(path.join(DATA, "mineslay.db"));
+db.exec(`
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, tg_id INTEGER UNIQUE, name TEXT NOT NULL, username TEXT,
+  dev INTEGER DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(
+  token TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  admin INTEGER DEFAULT 0, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS groups_(
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, cols INTEGER DEFAULT 3, sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS nominations(
+  id INTEGER PRIMARY KEY, group_id INTEGER NOT NULL REFERENCES groups_(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, icon TEXT DEFAULT 'crown', descr TEXT DEFAULT '', sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS nominees(
+  id INTEGER PRIMARY KEY, nomination_id INTEGER NOT NULL REFERENCES nominations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, mc TEXT DEFAULT '', yt TEXT DEFAULT '', img TEXT DEFAULT '', img_type TEXT DEFAULT '',
+  sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS votes(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  nomination_id INTEGER NOT NULL REFERENCES nominations(id) ON DELETE CASCADE,
+  nominee_id INTEGER NOT NULL REFERENCES nominees(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  stage INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY(user_id, nomination_id, stage));
+CREATE TABLE IF NOT EXISTS giveaway_entries(
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS suggestions(
+  id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  nomination_id INTEGER REFERENCES nominations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, mc TEXT DEFAULT '', yt TEXT DEFAULT '', comment TEXT DEFAULT '',
+  status TEXT DEFAULT 'new', created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sponsors(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, descr TEXT DEFAULT '', url TEXT DEFAULT '',
+  tg TEXT DEFAULT '', check_sub INTEGER DEFAULT 1, sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS identities(
+  provider TEXT NOT NULL, pid TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY(provider, pid));
+CREATE TABLE IF NOT EXISTS email_codes(
+  email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER DEFAULT 0, sent_at INTEGER NOT NULL);
+`);
+// Новые колонки для баз, созданных прошлой версией
+function addCol(table, col, def) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+addCol("users", "via", "TEXT DEFAULT ''");
+addCol("sessions", "captcha_until", "INTEGER DEFAULT 0");
+addCol("users", "jury", "INTEGER DEFAULT 0");
+addCol("groups_", "layout", "TEXT DEFAULT 'grid'");
+addCol("nominees", "finalist", "INTEGER DEFAULT 0");
+addCol("sponsors", "img", "TEXT DEFAULT ''");
+addCol("sponsors", "banner", "TEXT DEFAULT ''");
+addCol("users", "email", "TEXT DEFAULT ''");
+addCol("users", "nick_lc", "TEXT DEFAULT ''");
+addCol("users", "pass_hash", "TEXT DEFAULT ''");
+addCol("users", "admin", "INTEGER DEFAULT 0");
+addCol("users", "banned", "INTEGER DEFAULT 0");
+addCol("votes", "ip_hash", "TEXT DEFAULT ''");
+db.exec(`CREATE TABLE IF NOT EXISTS reg_pending(
+  email TEXT PRIMARY KEY, name TEXT NOT NULL, pass_hash TEXT NOT NULL, code_hash TEXT NOT NULL,
+  expires INTEGER NOT NULL, attempts INTEGER DEFAULT 0, sent_at INTEGER NOT NULL)`);
+db.exec("CREATE INDEX IF NOT EXISTS users_nick ON users(nick_lc)");
+// старая таблица голосов без этапов -> переносим
+if (!db.prepare("PRAGMA table_info(votes)").all().some(c => c.name === "stage")) {
+  db.exec(`BEGIN;
+    ALTER TABLE votes RENAME TO votes_old;
+    CREATE TABLE votes(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      nomination_id INTEGER NOT NULL REFERENCES nominations(id) ON DELETE CASCADE,
+      nominee_id INTEGER NOT NULL REFERENCES nominees(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL, stage INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(user_id, nomination_id, stage));
+    INSERT INTO votes SELECT user_id, nomination_id, nominee_id, created_at, 1 FROM votes_old;
+    DROP TABLE votes_old; COMMIT;`);
+}
+
+const now = () => Date.now();
+const q = (sql) => db.prepare(sql);
+function tx(fn) {
+  db.exec("BEGIN");
+  try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
+}
+function getSetting(k, def) { const r = q("SELECT value FROM settings WHERE key=?").get(k); return r ? r.value : def; }
+function setSetting(k, v) { q("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(k, String(v)); }
+
+// Первый запуск — заливаем номинации и спонсоров
+if (!q("SELECT COUNT(*) c FROM groups_").get().c) {
+  const seed = require("./seed");
+  tx(() => {
+    seed.groups.forEach((g, gi) => {
+      const gid = q("INSERT INTO groups_(title,cols,sort,layout) VALUES(?,?,?,?)").run(g.title, g.cols, gi, g.layout || "grid").lastInsertRowid;
+      g.nominations.forEach((n, ni) => {
+        const nid = q("INSERT INTO nominations(group_id,title,icon,sort) VALUES(?,?,?,?)").run(gid, n.title, n.icon, ni).lastInsertRowid;
+        n.nominees.forEach((name, i) => {
+          const p = seed.people[name] || {};
+          q("INSERT INTO nominees(nomination_id,name,mc,yt,img,img_type,sort) VALUES(?,?,?,?,?,?,?)")
+            .run(nid, name, p.mc || "", p.yt || "", p.img || "", p.img ? "portrait" : "", i);
+        });
+      });
+    });
+    seed.sponsors.forEach((s, i) => q("INSERT INTO sponsors(name,descr,url,tg,check_sub,sort,img,banner) VALUES(?,?,?,?,?,?,?,?)").run(s.name, s.descr, s.url, s.tg, s.check, i, s.img || "", s.banner || ""));
+    setSetting("voting_open", "1");
+    setSetting("default_img", seed.defaultImg);
+    Object.entries(seed.settings).forEach(([k, v]) => setSetting(k, typeof v === "string" ? v : JSON.stringify(v)));
+    setSetting("default_img_type", "portrait");
+  });
+  console.log("База создана и заполнена стартовыми номинациями.");
+}
+
+// Новые иконки-награды для уже созданной базы: меняем только старые стандартные, свои иконки из админки не трогаем
+[["Сильнейший SMPшер", "chestplate", "smp"], ["Мастер Копейщик", "spear", "spear"], ["Искрящийся Картер", "tntcart", "cart"],
+ ["Бог Клинка", "sword", "blade"], ["Повелитель Булавы", "mace", "mace"], ["Лучший Трапер", "web", "trap"], ["Бесячий школьник", "slime", "kid"], ["Рейдж года", "fire", "rage"],
+ ["Актёр года", "clapper", "actor"], ["Ролик года", "film", "video"], ["Ивент года", "rocket", "event"], ["Завоз года", "bucket", "bucket"]]
+  .forEach(([t, old, nw]) => q("UPDATE nominations SET icon=? WHERE title=? AND icon=?").run(`/noms/${nw}.webp`, t, old));
+
+// логотип Spotlight для уже созданной базы (если картинку ещё не ставили вручную)
+q("UPDATE sponsors SET img='/sponsors/spotlight.png' WHERE name='Spotlight' AND img=''").run();
+
+// вход через Telegram с сайта убран — режим «голосовать только через Telegram» больше не нужен
+setSetting("require_tg", "0");
+
+// ---------- Защита голосов ----------
+// IP не храним открытым текстом — только хэш с секретной солью: по нему видно «много аккаунтов с одного адреса», но сам адрес не узнать
+let IP_SALT = getSetting("ip_salt", "");
+if (!IP_SALT) { IP_SALT = crypto.randomBytes(24).toString("hex"); setSetting("ip_salt", IP_SALT); }
+const ipHash = ip => crypto.createHash("sha256").update(IP_SALT + "|" + String(ip || "")).digest("hex").slice(0, 16);
+
+// Резервные копии базы: раз в сутки в data/backups, хранятся последние 14
+const BACKUPS = path.join(DATA, "backups");
+function backupDb(tag) {
+  fs.mkdirSync(BACKUPS, { recursive: true });
+  const name = `mineslay-${new Date().toISOString().slice(0, 10)}${tag ? "-" + tag : ""}.db`, file = path.join(BACKUPS, name);
+  if (fs.existsSync(file)) fs.rmSync(file);
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  const all = fs.readdirSync(BACKUPS).filter(f => f.endsWith(".db")).sort();
+  all.slice(0, Math.max(0, all.length - 14)).forEach(f => fs.rmSync(path.join(BACKUPS, f), { force: true }));
+  return name;
+}
+function dailyBackup() {
+  try {
+    const today = `mineslay-${new Date().toISOString().slice(0, 10)}.db`;
+    if (!fs.existsSync(path.join(BACKUPS, today))) console.log("[бэкап] сохранён", backupDb(""));
+  } catch (e) { console.error("[бэкап] не получилось:", e.message); }
+}
+dailyBackup(); setInterval(dailyBackup, 3600e3).unref();
+
+// ---------- Приложение ----------
+const app = express();
+app.set("trust proxy", "loopback");
+app.disable("x-powered-by");
+app.use(express.json({ limit: "3mb" }));
+
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+  // Все изменяющие запросы — только JSON (защита от подделки запросов с чужих сайтов)
+  if (req.method !== "GET" && req.method !== "HEAD" && req.path.startsWith("/api/") && !req.is("application/json")) {
+    return res.status(415).json({ error: "Нужен JSON" });
+  }
+  next();
+});
+
+// Простой лимит запросов по IP
+const hits = new Map();
+function limit(key, max, windowMs) {
+  return (req, res, next) => {
+    const k = key + ":" + req.ip, t = now();
+    const h = hits.get(k) || { n: 0, t };
+    if (t - h.t > windowMs) { h.n = 0; h.t = t; }
+    h.n++; hits.set(k, h);
+    if (h.n > max) return res.status(429).json({ error: "Слишком часто. Подожди немного." });
+    next();
+  };
+}
+setInterval(() => { const t = now(); for (const [k, h] of hits) if (t - h.t > 3600e3) hits.delete(k); }, 600e3).unref();
+
+// ---------- Сессии ----------
+function cookies(req) {
+  const out = {};
+  (req.headers.cookie || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
+  return out;
+}
+function startSession(res, userId, admin) {
+  const token = crypto.randomBytes(32).toString("hex");
+  const days = 60;
+  q("INSERT INTO sessions(token,user_id,admin,expires) VALUES(?,?,?,?)").run(token, userId, admin ? 1 : 0, now() + days * 864e5);
+  res.append("Set-Cookie", `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86400}${PROD ? "; Secure" : ""}`);
+}
+app.use((req, res, next) => {
+  const sid = cookies(req).sid;
+  req.user = null; req.isAdmin = false; req.sid = null; req.captchaOk = !CAPTCHA_ON;
+  if (sid) {
+    const s = q("SELECT * FROM sessions WHERE token=? AND expires>?").get(sid, now());
+    if (s) {
+      req.sid = sid;
+      req.isAdmin = !!s.admin;
+      req.captchaOk = !CAPTCHA_ON || (s.captcha_until || 0) > now();
+      if (s.user_id) {
+        req.user = q("SELECT * FROM users WHERE id=?").get(s.user_id) || null;
+        if (req.user && req.user.tg_id && ADMIN_TG_IDS.includes(String(req.user.tg_id))) req.isAdmin = true;
+        if (req.user && (req.user.admin || (req.user.email && ADMIN_EMAILS.includes(req.user.email)))) req.isAdmin = true;
+      }
+    }
+  }
+  next();
+});
+setInterval(() => q("DELETE FROM sessions WHERE expires<?").run(now()), 3600e3).unref();
+
+const needUser = (req, res, next) => req.user ? next() : res.status(401).json({ error: "Сначала войди" });
+const needAdmin = (req, res, next) => req.isAdmin ? next() : res.status(403).json({ error: "Только для админа" });
+const str = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+const int = (v) => { const n = Number(v); return Number.isInteger(n) ? n : 0; };
+function safeUrl(u) {
+  u = str(u, 300);
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") ? x.href : ""; } catch { return ""; }
+}
+
+// ---------- Telegram ----------
+function checkTelegramAuth(data) {
+  if (!BOT_TOKEN || !data || !data.hash) return false;
+  const { hash, ...rest } = data;
+  const check = Object.keys(rest).sort().map(k => `${k}=${rest[k]}`).join("\n");
+  const secret = crypto.createHash("sha256").update(BOT_TOKEN).digest();
+  const h = crypto.createHmac("sha256", secret).update(check).digest("hex");
+  if (h.length !== String(hash).length || !crypto.timingSafeEqual(Buffer.from(h), Buffer.from(String(hash)))) return false;
+  return now() / 1000 - Number(rest.auth_date) < 86400;
+}
+async function tg(method, params) {
+  const url = `https://api.telegram.org/bot${BOT_TOKEN}/${method}?` + new URLSearchParams(params);
+  const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+  return r.json();
+}
+
+// Кэш подписок: запоминаем только «подписан», чтобы после подписки проверка сразу проходила
+const subCache = new Map(); // `${tgId}:${chat}` -> время
+const subUrl = (s) => s.tg ? "https://t.me/" + s.tg.replace(/^@/, "") : s.url;
+async function subscriptions(user) {
+  const list = q("SELECT * FROM sponsors WHERE check_sub=1 AND tg<>'' ORDER BY sort,id").all();
+  // Без бота (тестовый режим) или у dev-пользователя проверку пропускаем
+  if (!BOT_TOKEN || !user.tg_id) return list.map(s => ({ id: s.id, name: s.name, url: subUrl(s), ok: true, skipped: true }));
+  return Promise.all(list.map(async s => {
+    const key = user.tg_id + ":" + s.tg;
+    const c = subCache.get(key);
+    if (c && now() - c < 10 * 60e3) return { id: s.id, name: s.name, url: subUrl(s), ok: true };
+    try {
+      const r = await tg("getChatMember", { chat_id: s.tg, user_id: user.tg_id });
+      if (!r.ok) { // бот не админ в канале или канал указан неверно — не блокируем людей
+        console.warn(`[подписка] не могу проверить ${s.tg}: ${r.description}`);
+        return { id: s.id, name: s.name, url: subUrl(s), ok: true, skipped: true };
+      }
+      const st = r.result.status;
+      const ok = ["creator", "administrator", "member"].includes(st) || (st === "restricted" && r.result.is_member);
+      if (ok) subCache.set(key, now());
+      return { id: s.id, name: s.name, url: subUrl(s), ok };
+    } catch (e) {
+      console.warn(`[подписка] ошибка сети для ${s.tg}: ${e.message}`);
+      return { id: s.id, name: s.name, url: subUrl(s), ok: true, skipped: true };
+    }
+  }));
+}
+
+// ---------- Итоги ----------
+const stageNow = () => Number(getSetting("stage", "1")) === 2 ? 2 : 1;
+const jsonSetting = (k, def) => { try { return JSON.parse(getSetting(k, "")) ; } catch { return def; } };
+// Счёт номинанта: (100 - вес жюри)% — доля голосов зрителей, вес жюри% — доля голосов жюри
+function tally(stage) {
+  const jw = Math.min(100, Math.max(0, Number(getSetting("jury_weight", "30")))) / 100;
+  const rows = q(`SELECT v.nomination_id nom, v.nominee_id nee, u.jury jury, COUNT(*) c FROM votes v JOIN users u ON u.id=v.user_id
+    WHERE v.stage=? AND u.banned=0 GROUP BY 1,2,3`).all(stage);
+  const per = {}; // nom -> {aud:{nee:c}, jury:{nee:c}, audT, juryT}
+  rows.forEach(r => {
+    const t = per[r.nom] || (per[r.nom] = { aud: {}, jury: {}, audT: 0, juryT: 0 });
+    if (r.jury) { t.jury[r.nee] = (t.jury[r.nee] || 0) + r.c; t.juryT += r.c; }
+    else { t.aud[r.nee] = (t.aud[r.nee] || 0) + r.c; t.audT += r.c; }
+  });
+  const res = {}; // nee -> {aud, jury, score}
+  Object.values(per).forEach(t => {
+    const ids = new Set([...Object.keys(t.aud), ...Object.keys(t.jury)]);
+    ids.forEach(id => {
+      const a = t.audT ? (t.aud[id] || 0) / t.audT : 0, j = t.juryT ? (t.jury[id] || 0) / t.juryT : 0;
+      const score = t.juryT && t.audT ? a * (1 - jw) + j * jw : (t.juryT ? j : a);
+      res[id] = { aud: t.aud[id] || 0, jury: t.jury[id] || 0, score };
+    });
+  });
+  return res;
+}
+function winners() {
+  const st = stageNow(), t = tally(st), out = [];
+  q("SELECT n.*, g.sort gs FROM nominations n JOIN groups_ g ON g.id=n.group_id ORDER BY g.sort, n.sort").all().forEach(n => {
+    let list = q("SELECT * FROM nominees WHERE nomination_id=?").all(n.id);
+    if (st === 2) list = list.filter(x => x.finalist);
+    let best = null;
+    list.forEach(x => { const sc = (t[x.id] || {}).score || 0; if (sc > 0 && (!best || sc > best.sc)) best = { x, sc }; });
+    if (best) out.push({ nomination: n.title, icon: n.icon, name: best.x.name, yt: best.x.yt, ...imgOut(best.x) });
+  });
+  return out;
+}
+
+// ---------- Публичное API ----------
+// Картинки: файлы из админки лежат в data/uploads, встроенные рендеры — в public/people (путь с «/»)
+const imgUrl = (f) => !f ? "" : (f.startsWith("/") ? f : "/uploads/" + f);
+function imgOut(n) { return n.img ? { img: imgUrl(n.img), imgType: n.img_type } : {}; }
+function publicState(req) {
+  const groups = q("SELECT * FROM groups_ ORDER BY sort,id").all();
+  const noms = q("SELECT * FROM nominations ORDER BY sort,id").all();
+  const nees = q("SELECT * FROM nominees ORDER BY sort,id").all();
+  const sponsors = q("SELECT id,name,descr,url,tg,check_sub,img,banner FROM sponsors ORDER BY sort,id").all();
+  const myVotes = {};
+  const stage = stageNow();
+  if (req.user) q("SELECT nomination_id,nominee_id FROM votes WHERE user_id=? AND stage=?").all(req.user.id, stage).forEach(v => myVotes[v.nomination_id] = v.nominee_id);
+  const gw = jsonSetting("giveaway", {});
+  const defImg = getSetting("default_img", "");
+  return {
+    groups: groups.map(g => ({
+      id: g.id, title: g.title, cols: g.cols, layout: g.layout || "grid",
+      nominations: noms.filter(n => n.group_id === g.id).map(n => ({
+        id: n.id, title: n.title, icon: n.icon, descr: n.descr,
+        nominees: nees.filter(x => x.nomination_id === n.id && (stage === 1 || x.finalist)).map(x => ({ id: x.id, name: x.name, mc: x.mc, yt: x.yt, ...imgOut(x) }))
+      }))
+    })),
+    sponsors: sponsors.map(s => ({ id: s.id, name: s.name, descr: s.descr, url: s.url, sub: subUrl(s), required: !!(s.check_sub), img: imgUrl(s.img), banner: s.banner ? imgUrl(s.banner) : "" })),
+    me: req.user ? { name: req.user.name, username: req.user.username, via: req.user.via || (req.user.tg_id ? "telegram" : ""), tg: !!req.user.tg_id, admin: req.isAdmin, email: req.user.email || "", pass: !!req.user.pass_hash } : (req.isAdmin ? { name: "Админ", admin: true, noUser: true } : null),
+    myVotes,
+    votingOpen: getSetting("voting_open", "1") === "1",
+    login: {
+      telegram: !!(BOT_TOKEN && BOT_USERNAME), bot: BOT_USERNAME, dev: DEV_LOGIN,
+      google: oauthOn("google"), twitch: oauthOn("twitch"), yandex: oauthOn("yandex"), vk: oauthOn("vk"), email: EMAIL_ON
+    },
+    stage,
+    event: { at: getSetting("event_at", ""), title: getSetting("event_title", "Церемония MineSlay"), stream: getSetting("stream_url", "") },
+    links: { support: getSetting("support_url", ""), tg: getSetting("tg_url", ""), vk: getSetting("vk_url", ""), yt: getSetting("yt_url", "") },
+    about: jsonSetting("about_slides", []),
+    results: getSetting("results_public", "0") === "1" ? winners() : null,
+    giveaway: gw.on ? {
+      title: gw.title || "Розыгрыш", text: gw.text || "", prize: gw.prize || "",
+      joined: !!(req.user && q("SELECT 1 FROM giveaway_entries WHERE user_id=?").get(req.user.id)),
+      winner: getSetting("giveaway_winner", "")
+    } : null,
+    captcha: CAPTCHA_ON ? { provider: CAPTCHA.provider, site: CAPTCHA.site } : null,
+    requireTg: getSetting("require_tg", "0") === "1",
+    defaultFig: defImg ? { img: imgUrl(defImg), imgType: getSetting("default_img_type", "portrait") } : { img: "/skin.png", imgType: "skin" }
+  };
+}
+app.get("/api/state", (req, res) => res.json(publicState(req)));
+
+app.post("/api/auth/telegram", limit("login", 20, 600e3), (req, res) => {
+  const d = req.body || {};
+  const data = {};
+  ["id", "first_name", "last_name", "username", "photo_url", "auth_date", "hash"].forEach(k => { if (d[k] != null) data[k] = String(d[k]); });
+  if (!checkTelegramAuth(data)) return res.status(403).json({ error: "Telegram не подтвердил вход" });
+  const name = str([data.first_name, data.last_name].filter(Boolean).join(" ") || data.username || "Игрок", 64);
+  q(`INSERT INTO users(tg_id,name,username,via,created_at) VALUES(?,?,?,'telegram',?)
+     ON CONFLICT(tg_id) DO UPDATE SET name=excluded.name, username=excluded.username`).run(Number(data.id), name, data.username || "", now());
+  const u = q("SELECT id FROM users WHERE tg_id=?").get(Number(data.id));
+  startSession(res, u.id, false);
+  res.json({ ok: true });
+});
+
+app.post("/api/auth/dev", limit("login", 30, 600e3), (req, res) => {
+  if (!DEV_LOGIN) return res.status(404).json({ error: "Выключено" });
+  // тестовый вход: по нику или «как будто через VK/Google/…», пока ключи этих сервисов не подключены
+  const VIA = { vk: "VK", google: "Google", yandex: "Яндекс", twitch: "Twitch", telegram: "Telegram" };
+  const via = VIA[req.body.via] ? req.body.via : "dev";
+  const name = str(req.body.name, 32) || (via !== "dev" ? "Тест " + VIA[via] : "");
+  if (!name) return res.status(400).json({ error: "Введи ник" });
+  let u = q("SELECT id FROM users WHERE dev=1 AND name=? AND via=?").get(name, via);
+  if (!u) u = { id: q("INSERT INTO users(name,dev,via,created_at) VALUES(?,1,?,?)").run(name, via, now()).lastInsertRowid };
+  startSession(res, u.id, false);
+  res.json({ ok: true });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  if (req.sid) q("DELETE FROM sessions WHERE token=?").run(req.sid);
+  res.append("Set-Cookie", "sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+  res.json({ ok: true });
+});
+
+app.get("/api/subs", needUser, async (req, res) => {
+  const list = await subscriptions(req.user);
+  res.json({ ok: list.every(s => s.ok), channels: list });
+});
+
+// ---------- Вход: Google / Twitch / почта ----------
+// Находит или создаёт пользователя по внешнему аккаунту
+function loginIdentity(provider, pid, name, username) {
+  pid = String(pid);
+  const idn = q("SELECT user_id FROM identities WHERE provider=? AND pid=?").get(provider, pid);
+  if (idn) {
+    // у почтового аккаунта имя — это ник из регистрации, его не трогаем
+    if (provider !== "email") q("UPDATE users SET name=?, username=? WHERE id=?").run(str(name, 64) || "Игрок", str(username, 64), idn.user_id);
+    return idn.user_id;
+  }
+  return tx(() => {
+    const uid = Number(q("INSERT INTO users(name,username,via,created_at) VALUES(?,?,?,?)").run(str(name, 64) || "Игрок", str(username, 64), provider, now()).lastInsertRowid);
+    q("INSERT INTO identities(provider,pid,user_id) VALUES(?,?,?)").run(provider, pid, uid);
+    return uid;
+  });
+}
+
+app.get("/auth/:provider", limit("oauth", 30, 600e3), (req, res) => {
+  const p = req.params.provider;
+  if (!oauthOn(p)) return res.redirect("/?login=off");
+  const cfg = OAUTH[p], state = crypto.randomBytes(16).toString("hex");
+  const verifier = cfg.pkce ? crypto.randomBytes(32).toString("base64url") : "";
+  res.append("Set-Cookie", `os_state=${state}.${p}.${verifier}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${PROD ? "; Secure" : ""}`);
+  const params = new URLSearchParams({
+    client_id: cfg.id, redirect_uri: `${PUBLIC_URL}/auth/${p}/callback`, response_type: "code", state, ...cfg.extra
+  });
+  if (cfg.scope) params.set("scope", cfg.scope);
+  if (cfg.pkce) { params.set("code_challenge", crypto.createHash("sha256").update(verifier).digest("base64url")); params.set("code_challenge_method", "S256"); }
+  res.redirect(cfg.auth + "?" + params);
+});
+
+app.get("/auth/:provider/callback", limit("oauth", 30, 600e3), async (req, res) => {
+  const p = req.params.provider, fail = (why) => { console.warn(`[${p}] вход не удался: ${why}`); res.redirect("/?login=error"); };
+  if (!oauthOn(p)) return res.redirect("/?login=off");
+  const [state, sp, verifier] = String(cookies(req).os_state || "").split(".");
+  res.append("Set-Cookie", "os_state=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0");
+  if (!state || sp !== p || state !== req.query.state) return fail("state не совпал");
+  if (!req.query.code) return fail(req.query.error || "нет кода");
+  const cfg = OAUTH[p];
+  try {
+    const tr = await fetch(cfg.token, {
+      method: "POST", signal: AbortSignal.timeout(8000),
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(cfg.pkce
+        ? { client_id: cfg.id, code: String(req.query.code), grant_type: "authorization_code", redirect_uri: `${PUBLIC_URL}/auth/${p}/callback`,
+            code_verifier: verifier || "", device_id: String(req.query.device_id || ""), state }
+        : { client_id: cfg.id, client_secret: cfg.secret, code: String(req.query.code), grant_type: "authorization_code", redirect_uri: `${PUBLIC_URL}/auth/${p}/callback` })
+    }).then(r => r.json());
+    if (!tr.access_token) return fail(JSON.stringify(tr).slice(0, 200));
+    let uid;
+    if (p === "google") {
+      const u = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: "Bearer " + tr.access_token }, signal: AbortSignal.timeout(8000) }).then(r => r.json());
+      if (!u.sub) return fail("нет профиля");
+      uid = loginIdentity("google", u.sub, u.name || (u.email || "").split("@")[0], "");
+    } else if (p === "yandex") {
+      const u = await fetch("https://login.yandex.ru/info?format=json", { headers: { Authorization: "OAuth " + tr.access_token }, signal: AbortSignal.timeout(8000) }).then(r => r.json());
+      if (!u.id) return fail("нет профиля");
+      uid = loginIdentity("yandex", u.id, u.display_name || u.real_name || u.login, u.login);
+    } else if (p === "vk") {
+      const u = await fetch("https://id.vk.com/oauth2/user_info", {
+        method: "POST", signal: AbortSignal.timeout(8000), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: cfg.id, access_token: tr.access_token })
+      }).then(r => r.json());
+      const v = u.user;
+      if (!v || !v.user_id) return fail("нет профиля");
+      uid = loginIdentity("vk", v.user_id, [v.first_name, v.last_name].filter(Boolean).join(" "), "");
+    } else {
+      const u = await fetch("https://api.twitch.tv/helix/users", { headers: { Authorization: "Bearer " + tr.access_token, "Client-Id": cfg.id }, signal: AbortSignal.timeout(8000) }).then(r => r.json());
+      const t = u.data && u.data[0];
+      if (!t) return fail("нет профиля");
+      uid = loginIdentity("twitch", t.id, t.display_name || t.login, t.login);
+    }
+    startSession(res, uid, false);
+    res.redirect("/?login=ok");
+  } catch (e) { fail(e.message); }
+});
+
+// Почта: код из 6 цифр
+let mailer = null;
+function sendMail(to, subject, html) {
+  if (!SMTP.host) { console.log(`[DEV] письмо для ${to}: ${subject}\n${html.replace(/<[^>]+>/g, " ")}`); return Promise.resolve(); }
+  if (!mailer) mailer = require("nodemailer").createTransport({ host: SMTP.host, port: SMTP.port, secure: SMTP.port === 465, auth: { user: SMTP.user, pass: SMTP.pass } });
+  return mailer.sendMail({ from: `MineSlay <${SMTP.from}>`, to, subject, html });
+}
+const codeHash = (email, code) => crypto.createHash("sha256").update(email + ":" + code + ":" + (BOT_TOKEN || ADMIN_PASSWORD || "mineslay")).digest("hex");
+const EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i;
+
+app.post("/api/auth/email/start", limit("email", 8, 900e3), async (req, res) => {
+  if (!EMAIL_ON) return res.status(404).json({ error: "Вход по почте выключен" });
+  const email = str(req.body.email, 254).toLowerCase();
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Проверь адрес почты" });
+  if (CAPTCHA_ON && !(await verifyCaptcha(req.body.captcha, req.ip))) return res.status(400).json({ error: "Пройди капчу ещё раз", captchaFail: true });
+  const prev = q("SELECT sent_at FROM email_codes WHERE email=?").get(email);
+  if (prev && now() - prev.sent_at < 60e3) return res.status(429).json({ error: "Код уже отправлен. Повторить можно через минуту." });
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
+  q(`INSERT INTO email_codes(email,code_hash,expires,attempts,sent_at) VALUES(?,?,?,0,?)
+     ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires, attempts=0, sent_at=excluded.sent_at`)
+    .run(email, codeHash(email, code), now() + 10 * 60e3, now());
+  try {
+    await sendMail(email, `Код входа MineSlay: ${code}`,
+      `<div style="font-family:Arial,sans-serif;font-size:16px"><p>Твой код для входа на MineSlay:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px">${code}</p><p>Код действует 10 минут. Если это был не ты — просто проигнорируй письмо.</p></div>`);
+    // без SMTP в тестовом режиме письмо не уходит — отдаём код сразу на экран
+    res.json(!SMTP.host && DEV_LOGIN ? { ok: true, devCode: code } : { ok: true });
+  } catch (e) {
+    console.error("[почта] не отправилось:", e.message);
+    q("DELETE FROM email_codes WHERE email=?").run(email);
+    res.status(502).json({ error: "Не получилось отправить письмо. Попробуй позже." });
+  }
+});
+
+app.post("/api/auth/email/verify", limit("email-verify", 30, 900e3), (req, res) => {
+  const email = str(req.body.email, 254).toLowerCase(), code = str(req.body.code, 6).replace(/\D/g, "");
+  const row = q("SELECT * FROM email_codes WHERE email=?").get(email);
+  if (!row || row.expires < now()) return res.status(400).json({ error: "Код устарел. Запроси новый." });
+  if (row.attempts >= 5) return res.status(429).json({ error: "Слишком много попыток. Запроси новый код." });
+  const ok = code.length === 6 && crypto.timingSafeEqual(Buffer.from(codeHash(email, code)), Buffer.from(row.code_hash));
+  if (!ok) { q("UPDATE email_codes SET attempts=attempts+1 WHERE email=?").run(email); return res.status(400).json({ error: "Неверный код" }); }
+  q("DELETE FROM email_codes WHERE email=?").run(email);
+  const uid = loginIdentity("email", email, email.split("@")[0], "");
+  q("UPDATE users SET email=? WHERE id=? AND email=''").run(email, uid);
+  startSession(res, uid, false);
+  // капчу человек уже прошёл при запросе кода
+  if (CAPTCHA_ON) q("UPDATE sessions SET captcha_until=? WHERE user_id=? AND captcha_until=0").run(now() + 12 * 3600e3, uid);
+  res.json({ ok: true });
+});
+setInterval(() => q("DELETE FROM email_codes WHERE expires<?").run(now()), 3600e3).unref();
+
+// ---------- Регистрация по нику, почте и паролю ----------
+// 1) ник + почта + пароль -> на почту уходит код; 2) код верный -> аккаунт создан и вход выполнен.
+// Пароль хранится только как хэш scrypt с солью.
+const NICK_RE = /^[A-Za-zА-Яа-яЁё0-9_]{3,24}$/;
+function hashPass(p) {
+  const salt = crypto.randomBytes(16);
+  return "scrypt$" + salt.toString("hex") + "$" + crypto.scryptSync(p, salt, 64).toString("hex");
+}
+function checkPass(p, stored) {
+  const [kind, salt, hash] = String(stored || "").split("$");
+  if (kind !== "scrypt" || !salt || !hash) return false;
+  const a = crypto.scryptSync(p, Buffer.from(salt, "hex"), 64), b = Buffer.from(hash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const nickTaken = (lc, exceptEmail) => !!q("SELECT 1 FROM users WHERE nick_lc=? AND email<>?").get(lc, exceptEmail || "");
+
+app.post("/api/auth/register/start", limit("reg", 6, 900e3), async (req, res) => {
+  if (!EMAIL_ON) return res.status(404).json({ error: "Регистрация по почте выключена: не настроена отправка писем (SMTP)" });
+  const name = str(req.body.name, 24), email = str(req.body.email, 254).toLowerCase(), pass = String(req.body.password || "");
+  if (!NICK_RE.test(name)) return res.status(400).json({ error: "Ник: 3–24 символа, буквы, цифры и _" });
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Проверь адрес почты" });
+  if (pass.length < 8 || pass.length > 128) return res.status(400).json({ error: "Пароль — от 8 символов" });
+  if (CAPTCHA_ON && !(await verifyCaptcha(req.body.captcha, req.ip))) return res.status(400).json({ error: "Пройди капчу ещё раз", captchaFail: true });
+  if (q("SELECT 1 FROM users WHERE email=? AND pass_hash<>''").get(email)) return res.status(409).json({ error: "Эта почта уже зарегистрирована. Войди или восстанови доступ кодом." });
+  if (nickTaken(name.toLowerCase(), email)) return res.status(409).json({ error: "Такой ник уже занят" });
+  const prev = q("SELECT sent_at FROM reg_pending WHERE email=?").get(email);
+  if (prev && now() - prev.sent_at < 60e3) return res.status(429).json({ error: "Код уже отправлен. Повторить можно через минуту." });
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
+  q(`INSERT INTO reg_pending(email,name,pass_hash,code_hash,expires,attempts,sent_at) VALUES(?,?,?,?,?,0,?)
+     ON CONFLICT(email) DO UPDATE SET name=excluded.name, pass_hash=excluded.pass_hash, code_hash=excluded.code_hash,
+     expires=excluded.expires, attempts=0, sent_at=excluded.sent_at`)
+    .run(email, name, hashPass(pass), codeHash(email, code), now() + 15 * 60e3, now());
+  try {
+    await sendMail(email, `Код подтверждения MineSlay: ${code}`,
+      `<div style="font-family:Arial,sans-serif;font-size:16px"><p>Привет, ${name.replace(/[<>&]/g, "")}! Подтверди регистрацию на MineSlay:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px">${code}</p><p>Код действует 15 минут. Если ты не регистрировался — просто проигнорируй письмо.</p></div>`);
+    res.json(!SMTP.host && DEV_LOGIN ? { ok: true, devCode: code } : { ok: true });
+  } catch (e) {
+    console.error("[почта] не отправилось:", e.message);
+    q("DELETE FROM reg_pending WHERE email=?").run(email);
+    res.status(502).json({ error: "Не получилось отправить письмо. Попробуй позже." });
+  }
+});
+
+app.post("/api/auth/register/verify", limit("reg-verify", 30, 900e3), (req, res) => {
+  const email = str(req.body.email, 254).toLowerCase(), code = str(req.body.code, 6).replace(/\D/g, "");
+  const r = q("SELECT * FROM reg_pending WHERE email=?").get(email);
+  if (!r || r.expires < now()) return res.status(400).json({ error: "Код устарел. Зарегистрируйся ещё раз." });
+  if (r.attempts >= 5) return res.status(429).json({ error: "Слишком много попыток. Запроси новый код." });
+  const ok = code.length === 6 && crypto.timingSafeEqual(Buffer.from(codeHash(email, code)), Buffer.from(r.code_hash));
+  if (!ok) { q("UPDATE reg_pending SET attempts=attempts+1 WHERE email=?").run(email); return res.status(400).json({ error: "Неверный код" }); }
+  if (nickTaken(r.name.toLowerCase(), email)) return res.status(409).json({ error: "Пока ты подтверждал, ник заняли. Выбери другой." });
+  q("DELETE FROM reg_pending WHERE email=?").run(email);
+  // если человек уже входил по коду на эту почту — дописываем пароль в тот же аккаунт
+  const uid = loginIdentity("email", email, r.name, "");
+  q("UPDATE users SET name=?, email=?, nick_lc=?, pass_hash=? WHERE id=?").run(r.name, email, r.name.toLowerCase(), r.pass_hash, uid);
+  startSession(res, uid, false);
+  if (CAPTCHA_ON) q("UPDATE sessions SET captcha_until=? WHERE user_id=? AND captcha_until=0").run(now() + 12 * 3600e3, uid);
+  res.json({ ok: true });
+});
+
+// вход по почте или нику + паролю
+app.post("/api/auth/password", limit("pass", 10, 600e3), (req, res) => {
+  const login = str(req.body.login, 254).toLowerCase(), pass = String(req.body.password || "").slice(0, 128);
+  if (!login || !pass) return res.status(400).json({ error: "Введи почту или ник и пароль" });
+  const u = q("SELECT id, pass_hash FROM users WHERE pass_hash<>'' AND (email=? OR nick_lc=?)").get(login, login);
+  // хэшируем даже для несуществующего аккаунта, чтобы по времени ответа нельзя было угадать почту
+  const good = checkPass(pass, u ? u.pass_hash : "scrypt$00$00") && !!u;
+  if (!good) return res.status(400).json({ error: "Неверная почта/ник или пароль" });
+  startSession(res, u.id, false);
+  res.json({ ok: true });
+});
+
+// новый пароль: только для вошедшего (например, вошёл по коду с почты, потому что забыл пароль)
+app.post("/api/auth/set-password", limit("pass", 10, 600e3), (req, res) => {
+  if (!req.user) return res.status(401).json({ error: "Сначала войди" });
+  const pass = String(req.body.password || "");
+  if (pass.length < 8 || pass.length > 128) return res.status(400).json({ error: "Пароль — от 8 символов" });
+  q("UPDATE users SET pass_hash=? WHERE id=?").run(hashPass(pass), req.user.id);
+  res.json({ ok: true });
+});
+setInterval(() => q("DELETE FROM reg_pending WHERE expires<?").run(now()), 3600e3).unref();
+
+// ---------- Капча ----------
+async function verifyCaptcha(token, ip) {
+  if (!CAPTCHA_ON) return true;
+  token = String(token || "");
+  if (!token || token.length > 4096) return false;
+  try {
+    if (CAPTCHA.provider === "yandex") {
+      const r = await fetch("https://smartcaptcha.yandexcloud.net/validate", {
+        method: "POST", signal: AbortSignal.timeout(6000), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ secret: CAPTCHA.secret, token, ip: ip || "" })
+      }).then(r => r.json());
+      return r.status === "ok";
+    }
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST", signal: AbortSignal.timeout(6000), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ secret: CAPTCHA.secret, response: token, remoteip: ip || "" })
+    }).then(r => r.json());
+    return r.success === true;
+  } catch (e) {
+    console.warn("[капча] сервис не ответил:", e.message);
+    return false;
+  }
+}
+// Пройденная капча действует 12 часов для этой сессии
+app.post("/api/captcha", needUser, limit("captcha", 30, 600e3), async (req, res) => {
+  if (!(await verifyCaptcha(req.body.token, req.ip))) return res.status(400).json({ error: "Капча не пройдена, попробуй ещё раз" });
+  q("UPDATE sessions SET captcha_until=? WHERE token=?").run(now() + 12 * 3600e3, req.sid);
+  res.json({ ok: true });
+});
+
+// ---------- Голосование ----------
+app.post("/api/vote", needUser, limit("vote", 120, 600e3), async (req, res) => {
+  if (getSetting("voting_open", "1") !== "1") return res.status(403).json({ error: "Голосование закрыто" });
+  const nomId = int(req.body.nominationId), neeId = int(req.body.nomineeId);
+  const stage = stageNow();
+  const nee = q("SELECT id, finalist FROM nominees WHERE id=? AND nomination_id=?").get(neeId, nomId);
+  if (!nee || (stage === 2 && !nee.finalist)) return res.status(404).json({ error: "Номинант не найден" });
+  if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
+  if (req.user.tg_id) {
+    const subs = await subscriptions(req.user);
+    if (!subs.every(s => s.ok)) return res.status(403).json({ error: "Подпишись на спонсоров", needSubs: true, channels: subs });
+  } else if (!req.user.dev && getSetting("require_tg", "0") === "1") {
+    return res.status(403).json({ error: "Для голосования войди через Telegram", needTelegram: true });
+  }
+  if (req.user.banned) return res.status(403).json({ error: "Голоса с этого аккаунта не принимаются. Напиши в поддержку, если это ошибка." });
+  q(`INSERT INTO votes(user_id,nomination_id,nominee_id,created_at,stage,ip_hash) VALUES(?,?,?,?,?,?)
+     ON CONFLICT(user_id,nomination_id,stage) DO UPDATE SET nominee_id=excluded.nominee_id, created_at=excluded.created_at, ip_hash=excluded.ip_hash`)
+    .run(req.user.id, nomId, neeId, now(), stage, ipHash(req.ip));
+  res.json({ ok: true });
+});
+
+// Розыгрыш: участвует любой вошедший
+app.post("/api/giveaway/join", needUser, limit("giveaway", 20, 600e3), (req, res) => {
+  const gw = jsonSetting("giveaway", {});
+  if (!gw.on) return res.status(404).json({ error: "Розыгрыша сейчас нет" });
+  if (getSetting("giveaway_winner", "")) return res.status(403).json({ error: "Розыгрыш уже завершён" });
+  if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
+  q("INSERT OR IGNORE INTO giveaway_entries(user_id,created_at) VALUES(?,?)").run(req.user.id, now());
+  res.json({ ok: true });
+});
+
+// Событие в календарь (.ics) — кнопка «Напомнить о трансляции»
+app.get("/event.ics", (req, res) => {
+  const at = Date.parse(getSetting("event_at", ""));
+  if (!at) return res.status(404).send("Дата церемонии ещё не назначена");
+  const f = (t) => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const esc = (v) => String(v).replace(/[\\;,]/g, m => "\\" + m).replace(/\n/g, "\\n");
+  const title = getSetting("event_title", "Церемония MineSlay"), url = getSetting("stream_url", "") || PUBLIC_URL;
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MineSlay//RU", "BEGIN:VEVENT",
+    "UID:ceremony-" + at + "@mineslay", "DTSTAMP:" + f(now()), "DTSTART:" + f(at), "DTEND:" + f(at + 3 * 3600e3),
+    "SUMMARY:" + esc(title), "DESCRIPTION:" + esc("Трансляция: " + url), "URL:" + url,
+    "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", "DESCRIPTION:" + esc(title), "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+  res.setHeader("Content-Disposition", "attachment; filename=mineslay.ics");
+  res.send(ics);
+});
+
+app.post("/api/suggest", needUser, limit("suggest", 15, 3600e3), (req, res) => {
+  const nomId = int(req.body.nominationId);
+  if (!q("SELECT id FROM nominations WHERE id=?").get(nomId)) return res.status(400).json({ error: "Выбери номинацию" });
+  const mc = str(req.body.mc, 32), yt = safeUrl(req.body.yt), comment = str(req.body.comment, 500);
+  const name = str(req.body.name, 64) || mc;
+  if (!name) return res.status(400).json({ error: "Укажи ник в Minecraft" });
+  if (!yt) return res.status(400).json({ error: "Укажи ссылку на YouTube-канал" });
+  if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
+  const pending = q("SELECT COUNT(*) c FROM suggestions WHERE user_id=? AND status='new'").get(req.user.id).c;
+  if (pending >= 20) return res.status(429).json({ error: "У тебя уже много заявок на проверке" });
+  q("INSERT INTO suggestions(user_id,nomination_id,name,mc,yt,comment,created_at) VALUES(?,?,?,?,?,?,?)")
+    .run(req.user.id, nomId, name, mc, yt, comment, now());
+  res.json({ ok: true });
+});
+
+// ---------- Админка ----------
+app.post("/api/admin/login", limit("admin", 10, 900e3), (req, res) => {
+  const p = String(req.body.password || "");
+  if (!ADMIN_PASSWORD) return res.status(403).json({ error: "ADMIN_PASSWORD не задан в .env" });
+  const a = crypto.createHash("sha256").update(p).digest(), b = crypto.createHash("sha256").update(ADMIN_PASSWORD).digest();
+  if (!crypto.timingSafeEqual(a, b)) return res.status(403).json({ error: "Неверный пароль" });
+  if (req.sid) q("UPDATE sessions SET admin=1 WHERE token=?").run(req.sid);
+  else startSession(res, null, true);
+  res.json({ ok: true });
+});
+
+const admin = express.Router();
+admin.use(needAdmin);
+
+admin.get("/overview", (req, res) => {
+  const st = publicState(req);
+  // в админке видны все номинанты (и не финалисты тоже)
+  const stage = stageNow(), t = tally(stage);
+  const all = q("SELECT * FROM nominees ORDER BY sort,id").all();
+  st.groups.forEach(g => g.nominations.forEach(n => {
+    n.nominees = all.filter(x => x.nomination_id === n.id).map(x => {
+      const r = t[x.id] || { aud: 0, jury: 0, score: 0 };
+      return { id: x.id, name: x.name, mc: x.mc, yt: x.yt, ...imgOut(x), finalist: !!x.finalist, votes: r.aud, jury: r.jury, score: Math.round(r.score * 1000) / 10 };
+    });
+    n.totalVotes = n.nominees.reduce((a, x) => a + x.votes + x.jury, 0);
+  }));
+  st.sponsorsFull = q("SELECT * FROM sponsors ORDER BY sort,id").all().map(s => ({ ...s, imgUrl: imgUrl(s.img), bannerUrl: s.banner ? imgUrl(s.banner) : "" }));
+  st.suggestions = q(`SELECT s.*, n.title nomination, u.name user_name, u.username user_username, u.via user_via
+    FROM suggestions s LEFT JOIN nominations n ON n.id=s.nomination_id LEFT JOIN users u ON u.id=s.user_id
+    ORDER BY s.status='new' DESC, s.created_at DESC LIMIT 500`).all();
+  st.byVia = q("SELECT COALESCE(NULLIF(via,''),'telegram') via, COUNT(*) c FROM users GROUP BY 1 ORDER BY 2 DESC").all();
+  st.site = {
+    event_at: getSetting("event_at", ""), event_title: getSetting("event_title", ""), stream_url: getSetting("stream_url", ""),
+    support_url: getSetting("support_url", ""), tg_url: getSetting("tg_url", ""), vk_url: getSetting("vk_url", ""), yt_url: getSetting("yt_url", ""),
+    jury_weight: Number(getSetting("jury_weight", "30")), results_public: getSetting("results_public", "0") === "1",
+    about_slides: jsonSetting("about_slides", []), giveaway: jsonSetting("giveaway", {}),
+    giveaway_winner: getSetting("giveaway_winner", ""), giveaway_count: q("SELECT COUNT(*) c FROM giveaway_entries").get().c
+  };
+  st.stats = {
+    users: q("SELECT COUNT(*) c FROM users").get().c,
+    voters: q("SELECT COUNT(DISTINCT user_id) c FROM votes WHERE stage=?").get(stage).c,
+    votes: q("SELECT COUNT(*) c FROM votes WHERE stage=?").get(stage).c,
+    jury: q("SELECT COUNT(*) c FROM users WHERE jury=1").get().c,
+    newSuggestions: q("SELECT COUNT(*) c FROM suggestions WHERE status='new'").get().c
+  };
+  res.json(st);
+});
+
+// Этапы: при переходе в финал двое лучших каждой номинации становятся финалистами
+admin.post("/stage", (req, res) => {
+  const to = int(req.body.stage) === 2 ? 2 : 1;
+  if (to === 2 && req.body.auto) {
+    const t = tally(1);
+    tx(() => {
+      q("SELECT id FROM nominations").all().forEach(n => {
+        const list = q("SELECT id FROM nominees WHERE nomination_id=?").all(n.id)
+          .map(x => ({ id: x.id, sc: (t[x.id] || {}).score || 0 })).sort((a, b) => b.sc - a.sc);
+        q("UPDATE nominees SET finalist=0 WHERE nomination_id=?").run(n.id);
+        list.slice(0, 2).forEach(x => q("UPDATE nominees SET finalist=1 WHERE id=?").run(x.id));
+      });
+    });
+  }
+  setSetting("stage", String(to));
+  res.json({ ok: true });
+});
+admin.post("/nominee/:id/finalist", (req, res) => {
+  q("UPDATE nominees SET finalist=? WHERE id=?").run(req.body.finalist ? 1 : 0, int(req.params.id));
+  res.json({ ok: true });
+});
+
+// Жюри
+admin.get("/users", (req, res) => {
+  const s = "%" + str(req.query.q, 64).toLowerCase() + "%";
+  res.json(q(`SELECT u.id, u.name, u.username, u.via, u.jury, u.admin, u.email, u.tg_id, u.created_at,
+      (SELECT COUNT(*) FROM votes v WHERE v.user_id=u.id) votes
+    FROM users u WHERE lower(u.name) LIKE ? OR lower(u.username) LIKE ? OR lower(u.email) LIKE ? OR u.id IN (SELECT user_id FROM identities WHERE lower(pid) LIKE ?)
+    ORDER BY u.admin DESC, u.jury DESC, u.created_at DESC LIMIT 100`).all(s, s, s, s)
+    .map(u => ({ ...u, fixedAdmin: !!(u.email && ADMIN_EMAILS.includes(u.email)) || !!(u.tg_id && ADMIN_TG_IDS.includes(String(u.tg_id))), tg_id: undefined })));
+});
+// выдать/забрать админку (себя снять нельзя — чтобы случайно не потерять доступ)
+admin.post("/user/:id/admin", (req, res) => {
+  const id = int(req.params.id);
+  if (!req.body.admin && req.user && req.user.id === id) return res.status(400).json({ error: "Себя снять нельзя" });
+  q("UPDATE users SET admin=? WHERE id=?").run(req.body.admin ? 1 : 0, id);
+  res.json({ ok: true });
+});
+admin.post("/user/:id/jury", (req, res) => {
+  q("UPDATE users SET jury=? WHERE id=?").run(req.body.jury ? 1 : 0, int(req.params.id));
+  res.json({ ok: true });
+});
+
+// Настройки сайта
+admin.post("/site", (req, res) => {
+  const b = req.body || {};
+  ["event_title", "stream_url", "support_url", "tg_url", "vk_url", "yt_url"].forEach(k => {
+    if (b[k] != null) setSetting(k, k === "event_title" ? str(b[k], 100) : safeUrl(b[k]));
+  });
+  if (b.event_at != null) { const t = Date.parse(b.event_at); setSetting("event_at", t ? new Date(t).toISOString() : ""); }
+  if (b.jury_weight != null) setSetting("jury_weight", String(Math.min(100, Math.max(0, int(b.jury_weight)))));
+  if (b.results_public != null) setSetting("results_public", b.results_public ? "1" : "0");
+  if (Array.isArray(b.about_slides)) setSetting("about_slides", JSON.stringify(b.about_slides.slice(0, 12).map(x => ({ title: str(x.title, 80), text: str(x.text, 600) })).filter(x => x.title || x.text)));
+  if (b.giveaway && typeof b.giveaway === "object") setSetting("giveaway", JSON.stringify({ on: !!b.giveaway.on, title: str(b.giveaway.title, 100), text: str(b.giveaway.text, 600), prize: str(b.giveaway.prize, 200) }));
+  res.json({ ok: true });
+});
+
+// Розыгрыш
+admin.post("/giveaway/draw", (req, res) => {
+  const r = q("SELECT u.name, u.username, u.via FROM giveaway_entries e JOIN users u ON u.id=e.user_id ORDER BY random() LIMIT 1").get();
+  if (!r) return res.status(400).json({ error: "Пока никто не участвует" });
+  setSetting("giveaway_winner", r.name + (r.username ? " (@" + r.username + ")" : ""));
+  res.json({ ok: true, winner: r });
+});
+admin.post("/giveaway/reset", (req, res) => {
+  setSetting("giveaway_winner", "");
+  if (req.body.clear) q("DELETE FROM giveaway_entries").run();
+  res.json({ ok: true });
+});
+
+// Номинанты
+admin.post("/nominee", (req, res) => {
+  const nomId = int(req.body.nominationId), name = str(req.body.name, 64);
+  if (!name || !q("SELECT id FROM nominations WHERE id=?").get(nomId)) return res.status(400).json({ error: "Нужны номинация и имя" });
+  const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM nominees WHERE nomination_id=?").get(nomId).s;
+  const id = q("INSERT INTO nominees(nomination_id,name,mc,yt,sort) VALUES(?,?,?,?,?)").run(nomId, name, str(req.body.mc, 32), safeUrl(req.body.yt), sort).lastInsertRowid;
+  res.json({ ok: true, id: Number(id) });
+});
+admin.patch("/nominee/:id", (req, res) => {
+  const n = q("SELECT * FROM nominees WHERE id=?").get(int(req.params.id));
+  if (!n) return res.status(404).json({ error: "Нет такого" });
+  const b = req.body;
+  q("UPDATE nominees SET name=?, mc=?, yt=? WHERE id=?").run(
+    b.name != null ? (str(b.name, 64) || n.name) : n.name,
+    b.mc != null ? str(b.mc, 32) : n.mc,
+    b.yt != null ? safeUrl(b.yt) : n.yt, n.id);
+  res.json({ ok: true });
+});
+function removeFile(f) { if (f && !f.startsWith("/")) fs.rm(path.join(UPLOADS, path.basename(f)), { force: true }, () => {}); }
+admin.delete("/nominee/:id", (req, res) => {
+  const n = q("SELECT * FROM nominees WHERE id=?").get(int(req.params.id));
+  if (!n) return res.status(404).json({ error: "Нет такого" });
+  q("DELETE FROM nominees WHERE id=?").run(n.id);
+  removeFile(n.img);
+  res.json({ ok: true });
+});
+
+// Картинки: data:image/png;base64,...  Скин 64×64 (или 64×32) рисуется как скин, остальное — как портрет
+function saveImage(dataUrl) {
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+  if (!m) throw new Error("Нужна картинка PNG, JPG или WebP");
+  const buf = Buffer.from(m[2], "base64");
+  if (buf.length > 2 * 1024 * 1024) throw new Error("Файл больше 2 МБ");
+  const png = buf.slice(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const jpg = buf[0] === 0xff && buf[1] === 0xd8;
+  const webp = buf.slice(0, 4).toString() === "RIFF" && buf.slice(8, 12).toString() === "WEBP";
+  if (!png && !jpg && !webp) throw new Error("Файл не похож на картинку");
+  let type = "portrait";
+  if (png) { const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20); if (w === 64 && (h === 64 || h === 32)) type = "skin"; }
+  const file = crypto.randomBytes(12).toString("hex") + (png ? ".png" : jpg ? ".jpg" : ".webp");
+  fs.writeFileSync(path.join(UPLOADS, file), buf);
+  return { file, type };
+}
+admin.post("/nominee/:id/image", (req, res) => {
+  const n = q("SELECT * FROM nominees WHERE id=?").get(int(req.params.id));
+  if (!n) return res.status(404).json({ error: "Нет такого" });
+  try {
+    const { file, type } = saveImage(req.body.data);
+    q("UPDATE nominees SET img=?, img_type=? WHERE id=?").run(file, type, n.id);
+    removeFile(n.img);
+    res.json({ ok: true, type });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// ---------- Скины по нику Minecraft (официальные серверы Mojang) ----------
+const MOJANG_API = process.env.MOJANG_API || "https://api.mojang.com";
+const MOJANG_SESSION = process.env.MOJANG_SESSION || "https://sessionserver.mojang.com";
+const SKIN_HOSTS = (process.env.MOJANG_TEXTURE_HOSTS || "textures.minecraft.net").split(",");
+const MC_NICK = /^[A-Za-z0-9_]{3,16}$/;
+async function fetchSkin(nick) {
+  if (!MC_NICK.test(nick)) throw new Error("Ник Minecraft: 3–16 символов, латиница, цифры и _");
+  const get = (url) => fetch(url, { signal: AbortSignal.timeout(8000), headers: { "User-Agent": "MineSlay" } });
+  const pr = await get(`${MOJANG_API}/users/profiles/minecraft/${nick}`);
+  if (pr.status === 204 || pr.status === 404) throw new Error(`Игрока ${nick} нет (нужна лицензия Minecraft)`);
+  if (!pr.ok) throw new Error("Mojang не ответил, попробуй позже");
+  const { id, name } = await pr.json();
+  const sr = await get(`${MOJANG_SESSION}/session/minecraft/profile/${id}`);
+  if (!sr.ok) throw new Error("Mojang не отдал скин, попробуй позже");
+  const prop = ((await sr.json()).properties || []).find(p => p.name === "textures");
+  const tex = prop ? JSON.parse(Buffer.from(prop.value, "base64").toString()).textures || {} : {};
+  if (!tex.SKIN || !tex.SKIN.url) throw new Error(`У ${name} стандартный скин`);
+  const u = new URL(tex.SKIN.url);
+  if (!SKIN_HOSTS.includes(u.hostname)) throw new Error("Странная ссылка на скин");
+  const ir = await get(tex.SKIN.url);
+  const buf = Buffer.from(await ir.arrayBuffer());
+  if (!ir.ok || buf.length > 200e3) throw new Error("Не удалось скачать скин");
+  const { file, type } = saveImage("data:image/png;base64," + buf.toString("base64"));
+  if (type !== "skin") { removeFile(file); throw new Error("Скин в неизвестном формате"); }
+  return { file, name };
+}
+function setSkin(n, file, mcName) {
+  q("UPDATE nominees SET img=?, img_type='skin', mc=CASE WHEN mc='' THEN ? ELSE mc END WHERE id=?").run(file, mcName, n.id);
+  removeFile(n.img);
+}
+// один номинант: ник из запроса, иначе поле «ник MC», иначе имя
+admin.post("/nominee/:id/skin", limit("skin", 60, 600e3), async (req, res) => {
+  const n = q("SELECT * FROM nominees WHERE id=?").get(int(req.params.id));
+  if (!n) return res.status(404).json({ error: "Нет такого" });
+  const nick = str(req.body.nick, 16) || n.mc || n.name;
+  try { const r = await fetchSkin(nick); setSkin(n, r.file, r.name); res.json({ ok: true, name: r.name }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+// всем номинантам без картинки; одинаковые ники качаются один раз
+admin.post("/skins/fetch-all", limit("skin-all", 3, 600e3), async (req, res) => {
+  const useNames = !!req.body.useNames;
+  const list = q("SELECT * FROM nominees WHERE img='' ORDER BY id").all();
+  const cache = {}, done = [], miss = [];
+  for (const n of list) {
+    const nick = n.mc || (useNames ? n.name : "");
+    if (!MC_NICK.test(nick)) continue;
+    const key = nick.toLowerCase();
+    try {
+      if (!(key in cache)) { cache[key] = await fetchSkin(nick).catch(e => ({ err: e.message })); await new Promise(r => setTimeout(r, 150)); }
+      const r = cache[key];
+      if (r.err) { miss.push(`${n.name}: ${r.err}`); continue; }
+      // файл копируем, чтобы удаление картинки у одного номинанта не сносило её у другого
+      let file = r.file;
+      if (r.used) { file = crypto.randomBytes(12).toString("hex") + ".png"; fs.copyFileSync(path.join(UPLOADS, r.file), path.join(UPLOADS, file)); }
+      r.used = true; setSkin(n, file, r.name); done.push(n.name);
+    } catch (e) { miss.push(`${n.name}: ${e.message}`); }
+  }
+  res.json({ ok: true, done, miss });
+});
+admin.delete("/nominee/:id/image", (req, res) => {
+  const n = q("SELECT * FROM nominees WHERE id=?").get(int(req.params.id));
+  if (!n) return res.status(404).json({ error: "Нет такого" });
+  q("UPDATE nominees SET img='', img_type='' WHERE id=?").run(n.id);
+  removeFile(n.img);
+  res.json({ ok: true });
+});
+admin.post("/default-figure", (req, res) => {
+  try {
+    const { file, type } = saveImage(req.body.data);
+    removeFile(getSetting("default_img", ""));
+    setSetting("default_img", file); setSetting("default_img_type", type);
+    res.json({ ok: true, type });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+// Номинации и группы
+admin.post("/nomination", (req, res) => {
+  const gid = int(req.body.groupId), title = str(req.body.title, 64);
+  if (!title || !q("SELECT id FROM groups_ WHERE id=?").get(gid)) return res.status(400).json({ error: "Нужны группа и название" });
+  const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM nominations WHERE group_id=?").get(gid).s;
+  q("INSERT INTO nominations(group_id,title,icon,descr,sort) VALUES(?,?,?,?,?)").run(gid, title, str(req.body.icon, 20) || "crown", str(req.body.descr, 200), sort);
+  res.json({ ok: true });
+});
+// своя картинка-иконка номинации (награда)
+admin.post("/nomination/:id/icon", (req, res) => {
+  const n = q("SELECT * FROM nominations WHERE id=?").get(int(req.params.id));
+  if (!n) return res.status(404).json({ error: "Нет такой" });
+  try {
+    const { file } = saveImage(req.body.data);
+    if (n.icon && n.icon.startsWith("/uploads/")) removeFile(n.icon.slice(9));
+    q("UPDATE nominations SET icon=? WHERE id=?").run("/uploads/" + file, n.id);
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+admin.patch("/nomination/:id", (req, res) => {
+  const n = q("SELECT * FROM nominations WHERE id=?").get(int(req.params.id));
+  if (!n) return res.status(404).json({ error: "Нет такой" });
+  const b = req.body;
+  const gid = b.groupId != null && q("SELECT id FROM groups_ WHERE id=?").get(int(b.groupId)) ? int(b.groupId) : n.group_id;
+  q("UPDATE nominations SET title=?, icon=?, descr=?, group_id=? WHERE id=?").run(
+    b.title != null ? (str(b.title, 64) || n.title) : n.title,
+    b.icon != null ? str(b.icon, 200) : n.icon,
+    b.descr != null ? str(b.descr, 200) : n.descr, gid, n.id);
+  res.json({ ok: true });
+});
+admin.delete("/nomination/:id", (req, res) => {
+  const id = int(req.params.id);
+  q("SELECT img FROM nominees WHERE nomination_id=?").all(id).forEach(r => removeFile(r.img));
+  q("DELETE FROM nominations WHERE id=?").run(id);
+  res.json({ ok: true });
+});
+admin.patch("/group/:id", (req, res) => {
+  const g = q("SELECT * FROM groups_ WHERE id=?").get(int(req.params.id));
+  if (!g) return res.status(404).json({ error: "Нет такой" });
+  const cols = Math.min(4, Math.max(1, int(req.body.cols) || g.cols));
+  const layout = req.body.layout === "carousel" ? "carousel" : (req.body.layout === "grid" ? "grid" : g.layout);
+  q("UPDATE groups_ SET title=?, cols=?, layout=? WHERE id=?").run(str(req.body.title, 64) || g.title, cols, layout, g.id);
+  res.json({ ok: true });
+});
+admin.post("/group", (req, res) => {
+  const title = str(req.body.title, 64);
+  if (!title) return res.status(400).json({ error: "Нужно название" });
+  const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM groups_").get().s;
+  q("INSERT INTO groups_(title,cols,sort) VALUES(?,?,?)").run(title, 3, sort);
+  res.json({ ok: true });
+});
+admin.delete("/group/:id", (req, res) => {
+  const id = int(req.params.id);
+  if (q("SELECT COUNT(*) c FROM nominations WHERE group_id=?").get(id).c) return res.status(400).json({ error: "Сначала удали или перенеси номинации из группы" });
+  q("DELETE FROM groups_ WHERE id=?").run(id);
+  res.json({ ok: true });
+});
+
+// Предложенные номинанты
+admin.post("/suggestion/:id/approve", (req, res) => {
+  const s = q("SELECT * FROM suggestions WHERE id=?").get(int(req.params.id));
+  if (!s || !s.nomination_id) return res.status(404).json({ error: "Нет такой заявки" });
+  tx(() => {
+    const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM nominees WHERE nomination_id=?").get(s.nomination_id).s;
+    q("INSERT INTO nominees(nomination_id,name,mc,yt,sort) VALUES(?,?,?,?,?)").run(s.nomination_id, s.name, s.mc, s.yt, sort);
+    q("UPDATE suggestions SET status='approved' WHERE id=?").run(s.id);
+  });
+  res.json({ ok: true });
+});
+admin.post("/suggestion/:id/reject", (req, res) => {
+  q("UPDATE suggestions SET status='rejected' WHERE id=?").run(int(req.params.id));
+  res.json({ ok: true });
+});
+admin.delete("/suggestion/:id", (req, res) => {
+  q("DELETE FROM suggestions WHERE id=?").run(int(req.params.id));
+  res.json({ ok: true });
+});
+
+// Спонсоры
+function tgName(v) { v = str(v, 64).replace(/^https?:\/\/t\.me\//i, "").replace(/^@?/, ""); return v ? "@" + v.replace(/[^A-Za-z0-9_]/g, "") : ""; }
+admin.post("/sponsor", (req, res) => {
+  const b = req.body, name = str(b.name, 40);
+  if (!name) return res.status(400).json({ error: "Нужно название" });
+  const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM sponsors").get().s;
+  q("INSERT INTO sponsors(name,descr,url,tg,check_sub,sort) VALUES(?,?,?,?,?,?)").run(name, str(b.descr, 200), safeUrl(b.url), tgName(b.tg), b.check ? 1 : 0, sort);
+  res.json({ ok: true });
+});
+admin.patch("/sponsor/:id", (req, res) => {
+  const s = q("SELECT * FROM sponsors WHERE id=?").get(int(req.params.id));
+  if (!s) return res.status(404).json({ error: "Нет такого" });
+  const b = req.body;
+  q("UPDATE sponsors SET name=?, descr=?, url=?, tg=?, check_sub=? WHERE id=?").run(
+    str(b.name, 40) || s.name, b.descr != null ? str(b.descr, 200) : s.descr,
+    b.url != null ? safeUrl(b.url) : s.url, b.tg != null ? tgName(b.tg) : s.tg,
+    b.check != null ? (b.check ? 1 : 0) : s.check_sub, s.id);
+  subCache.clear();
+  res.json({ ok: true });
+});
+admin.post("/sponsor/:id/image", (req, res) => {
+  const s = q("SELECT * FROM sponsors WHERE id=?").get(int(req.params.id));
+  if (!s) return res.status(404).json({ error: "Нет такого" });
+  try {
+    const { file } = saveImage(req.body.data);
+    q("UPDATE sponsors SET img=? WHERE id=?").run(file, s.id);
+    removeFile(s.img);
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// баннер в шапке сайта (широкая картинка); у кого он есть — тот наверху, а не в нижних полосках
+admin.post("/sponsor/:id/banner", (req, res) => {
+  const s = q("SELECT * FROM sponsors WHERE id=?").get(int(req.params.id));
+  if (!s) return res.status(404).json({ error: "Нет такого" });
+  try {
+    const { file } = saveImage(req.body.data);
+    q("UPDATE sponsors SET banner=? WHERE id=?").run(file, s.id);
+    removeFile(s.banner);
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+admin.delete("/sponsor/:id/banner", (req, res) => {
+  const s = q("SELECT * FROM sponsors WHERE id=?").get(int(req.params.id));
+  if (!s) return res.status(404).json({ error: "Нет такого" });
+  q("UPDATE sponsors SET banner='' WHERE id=?").run(s.id); removeFile(s.banner);
+  res.json({ ok: true });
+});
+admin.delete("/sponsor/:id/image", (req, res) => {
+  const s = q("SELECT * FROM sponsors WHERE id=?").get(int(req.params.id));
+  if (!s) return res.status(404).json({ error: "Нет такого" });
+  q("UPDATE sponsors SET img='' WHERE id=?").run(s.id); removeFile(s.img);
+  res.json({ ok: true });
+});
+admin.delete("/sponsor/:id", (req, res) => {
+  q("DELETE FROM sponsors WHERE id=?").run(int(req.params.id));
+  res.json({ ok: true });
+});
+
+// Проверка: может ли бот смотреть подписчиков каждого канала
+admin.get("/checkbot", async (req, res) => {
+  if (!BOT_TOKEN) return res.json({ ok: false, error: "BOT_TOKEN не задан — подписки не проверяются" });
+  try {
+    const me = await tg("getMe", {});
+    if (!me.ok) return res.json({ ok: false, error: "Токен бота неверный" });
+    const list = q("SELECT * FROM sponsors WHERE tg<>''").all();
+    const channels = await Promise.all(list.map(async s => {
+      const r = await tg("getChatMember", { chat_id: s.tg, user_id: me.result.id });
+      return { name: s.name, tg: s.tg, ok: r.ok && r.result.status === "administrator", status: r.ok ? r.result.status : r.description };
+    }));
+    res.json({ ok: true, bot: "@" + me.result.username, channels });
+  } catch (e) { res.json({ ok: false, error: "Нет связи с Telegram: " + e.message }); }
+});
+
+admin.post("/settings", (req, res) => {
+  if (req.body.votingOpen != null) setSetting("voting_open", req.body.votingOpen ? "1" : "0");
+  if (req.body.requireTg != null) setSetting("require_tg", req.body.requireTg ? "1" : "0");
+  res.json({ ok: true });
+});
+
+// Выгрузка голосов в CSV (открывается в Excel)
+// Проверка голосов: адреса, с которых голосовало несколько аккаунтов
+admin.get("/fraud", (req, res) => {
+  const min = Math.max(2, int(req.query.min) || 3), stage = stageNow();
+  const groups = q(`SELECT ip_hash, COUNT(DISTINCT user_id) accounts, COUNT(*) votes FROM votes
+    WHERE ip_hash<>'' AND stage=? GROUP BY ip_hash HAVING accounts>=? ORDER BY accounts DESC LIMIT 50`).all(stage, min);
+  const users = q(`SELECT u.id, u.name, u.email, u.via, u.banned, u.created_at, COUNT(v.nomination_id) votes FROM votes v JOIN users u ON u.id=v.user_id
+    WHERE v.ip_hash=? AND v.stage=? GROUP BY u.id ORDER BY u.created_at`);
+  res.json({
+    min, stage, banned: q("SELECT COUNT(*) c FROM users WHERE banned=1").get().c,
+    groups: groups.map(g => ({ ...g, users: users.all(g.ip_hash, stage) })),
+    recent: q(`SELECT COUNT(*) c FROM users WHERE created_at>?`).get(now() - 3600e3).c
+  });
+});
+// Заблокировать аккаунт: его голоса перестают считаться (не удаляются — можно вернуть)
+admin.post("/user/:id/ban", (req, res) => {
+  const id = int(req.params.id);
+  if (req.user && req.user.id === id) return res.status(400).json({ error: "Себя заблокировать нельзя" });
+  q("UPDATE users SET banned=? WHERE id=?").run(req.body.banned ? 1 : 0, id);
+  if (req.body.banned) q("DELETE FROM sessions WHERE user_id=? AND admin=0").run(id);
+  res.json({ ok: true });
+});
+admin.post("/user/ban-many", (req, res) => {
+  const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(int).filter(Boolean).slice(0, 500);
+  const me = req.user ? req.user.id : 0;
+  tx(() => ids.filter(i => i !== me).forEach(i => { q("UPDATE users SET banned=1 WHERE id=?").run(i); q("DELETE FROM sessions WHERE user_id=? AND admin=0").run(i); }));
+  res.json({ ok: true });
+});
+// Резервные копии
+admin.get("/backups", (req, res) => {
+  fs.mkdirSync(BACKUPS, { recursive: true });
+  res.json(fs.readdirSync(BACKUPS).filter(f => f.endsWith(".db")).sort().reverse()
+    .map(f => ({ name: f, size: fs.statSync(path.join(BACKUPS, f)).size })));
+});
+admin.post("/backup", (req, res) => {
+  try { res.json({ ok: true, name: backupDb("ruchnoy-" + Date.now().toString(36)) }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+admin.get("/backup/:name", (req, res) => {
+  const name = path.basename(String(req.params.name));
+  if (!/^mineslay-[\w-]+\.db$/.test(name) || !fs.existsSync(path.join(BACKUPS, name))) return res.status(404).json({ error: "Нет такой копии" });
+  res.download(path.join(BACKUPS, name));
+});
+
+admin.get("/export.csv", (req, res) => {
+  const stage = stageNow(), t = tally(stage);
+  const rows = q(`SELECT g.title grp, n.title nomination, x.id, x.name nominee, x.finalist FROM nominees x
+    JOIN nominations n ON n.id=x.nomination_id JOIN groups_ g ON g.id=n.group_id ORDER BY g.sort, n.sort, x.sort`).all();
+  const esc = v => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = "\uFEFFЭтап;Группа;Номинация;Номинант;Финалист;Голоса зрителей;Голоса жюри;Итог %\n" + rows.map(r => {
+    const x = t[r.id] || { aud: 0, jury: 0, score: 0 };
+    return [stage, r.grp, r.nomination, r.nominee, r.finalist ? "да" : "", x.aud, x.jury, (x.score * 100).toFixed(1).replace(".", ",")].map(esc).join(";");
+  }).join("\n");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", "attachment; filename=mineslay-votes.csv");
+  res.send(csv);
+});
+
+app.use("/api/admin", admin);
+app.use("/api", (req, res) => res.status(404).json({ error: "Нет такого адреса" }));
+
+// ---------- Статика ----------
+// Тяжёлые файлы (видео снега, музыка, звуки) можно отдавать с GitHub Pages, чтобы не грузить домашний интернет
+const ASSETS_URL = (process.env.ASSETS_URL || "").replace(/\/$/, "");
+if (/^https:\/\//.test(ASSETS_URL)) app.get(/^\/(video|audio)\/[\w.-]+$/, (req, res) => res.redirect(302, ASSETS_URL + req.path));
+app.use("/uploads", express.static(UPLOADS, { maxAge: "30d", immutable: true }));
+app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "public", "admin.html")));
+app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(err.status || 500).json({ error: err.type === "entity.too.large" ? "Слишком большой файл" : "Ошибка сервера" });
+});
+
+app.listen(PORT, () => {
+  console.log(`MineSlay запущен: http://localhost:${PORT}  (админка: /admin)`);
+  if (!BOT_TOKEN) console.log("! BOT_TOKEN не задан: вход через Telegram и проверка подписок выключены.");
+  if (DEV_LOGIN) console.log("! DEV_LOGIN=1: вход по любому нику. На боевом сервере выключи!");
+  if (!ADMIN_PASSWORD) console.log("! ADMIN_PASSWORD не задан: вход в админку по паролю выключен.");
+  console.log(`Вход: Telegram ${BOT_TOKEN && BOT_USERNAME ? "вкл" : "выкл"} · VK ${oauthOn("vk") ? "вкл" : "выкл"} · Яндекс ${oauthOn("yandex") ? "вкл" : "выкл"} · Google ${oauthOn("google") ? "вкл" : "выкл"} · Twitch ${oauthOn("twitch") ? "вкл" : "выкл"} · почта ${SMTP.host ? "вкл" : (DEV_LOGIN ? "DEV (код в консоли)" : "выкл")} · капча ${CAPTCHA_ON ? CAPTCHA.provider : "выкл"}`);
+});

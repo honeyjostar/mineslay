@@ -1,0 +1,19 @@
+{
+  "name": "mineslay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MineSlay — премия Minecraft-сообщества: голосование, номинанты, админка",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "nodemailer": "^6.10.1"
+  }
+}

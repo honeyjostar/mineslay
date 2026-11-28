@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e0718">
+<title>MineSlay 2026 — премия Minecraft-сообщества</title>
+<meta name="description" content="MineSlay — главная премия Minecraft-сообщества. Голосуй за лучших игроков, ютуберов, серверы и ролики года.">
+<meta property="og:title" content="MineSlay 2026 — премия Minecraft-сообщества">
+<meta property="og:description" content="Голосуй за лучших игроков, ютуберов, серверы и ролики года.">
+<link rel="icon" href="/items/spear.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap">
+<link rel="preload" href="/fonts/Monocraft-Black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=2ec6a6e2">
+</head>
+<body>
+<a class="skip" href="#noms">К номинациям</a>
+
+<div class="loader" id="loader" aria-hidden="true"><div class="loader-in"><img src="/items/spear.png" alt=""><span class="logo"><span class="t1">MINE</span><span class="t2">SLAY</span></span><i></i></div></div>
+
+<header class="top" id="hdr">
+  <div class="wrap bar">
+    <nav class="nav" id="nav" aria-label="Разделы">
+      <a class="m-only" href="#noms">Номинации</a>
+      <a class="m-only" href="#faq">Вопрос-ответ</a>
+      <a class="m-only" href="#sponsors">Спонсоры</a>
+      <a class="m-only" href="#suggest">Предложить номинанта</a>
+      <div class="m-only hads-m" id="hadsM"></div>
+    </nav>
+    <div class="hads hl" id="hadsL"></div>
+    <a class="logo" href="#top" aria-label="MineSlay — наверх"><span class="t1">MINE</span><span class="t2">SLAY</span></a>
+    <div class="rside">
+      <div class="hads" id="hadsR"></div>
+      <div class="right">
+        <div class="acc" id="acc"></div>
+        <button class="burger" id="burger" type="button" aria-label="Меню" aria-expanded="false" aria-controls="nav"><i></i><i></i><i></i></button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- выезжающий ярлычок: снег, музыка, звуки -->
+<div class="fx" id="fx">
+  <button class="fx-tab" id="fxTab" type="button" aria-expanded="false" aria-controls="fxPanel" title="Снег, музыка и звуки">
+    <svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M3 0h7v2H5v6H4v1H3v1H1V9H0V7h1V6h2zM8 2h2v5H9v1H8v1H6V8H5V6h1V5h2z"/></svg>
+  </button>
+  <div class="fx-panel" id="fxPanel" role="group" aria-label="Снег, музыка и звуки">
+    <div class="fx-row"><button class="snd" id="snowBtn" type="button" aria-pressed="true"></button><label for="snowBtn">Снег</label></div>
+    <div class="fx-row"><button class="snd" id="musBtn" type="button" aria-pressed="true"></button><label for="musBtn">Музыка</label></div>
+    <div class="fx-row"><button class="snd" id="sndBtn" type="button" aria-pressed="true"></button><label for="sndBtn">Звуки</label></div>
+  </div>
+</div>
+
+<main>
+  <section class="hero" id="top">
+    <svg class="beams" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <linearGradient id="bl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e879f9" stop-opacity="0"/><stop offset=".45" stop-color="#c084fc"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></linearGradient>
+      </defs>
+      <g filter="url(#glow)" stroke="url(#bl)" fill="none" stroke-linecap="square">
+        <path class="bm b1" d="M-100 760 L1700 120" stroke-width="5"/>
+        <path class="bm b2" d="M-100 860 L1700 300" stroke-width="3"/>
+        <path class="bm b3" d="M300 1000 L1250 -100" stroke-width="4"/>
+        <path class="bm b4" d="M1700 820 L-100 180" stroke-width="3"/>
+        <path class="bm b5" d="M1350 1000 L500 -100" stroke-width="5"/>
+        <path class="bm b6" d="M-100 520 L1700 560" stroke-width="2"/>
+      </g>
+    </svg>
+    <video class="snow" id="snow" muted loop playsinline preload="none" aria-hidden="true"></video>
+    <canvas id="particles" aria-hidden="true"></canvas>
+    <div class="land" aria-hidden="true"><div class="l1"></div><div class="l2"></div><div class="l3"></div></div>
+    <div class="wrap hero-in">
+      <div class="hero-text">
+        <h1 class="title" aria-label="MineSlay"><span class="t1">MINE</span><span class="t2">SLAY</span></h1>
+        <p class="lead-big">Главная премия<br>Minecraft-сообщества</p>
+        <p class="date" id="heroDate" hidden></p>
+        <div class="hero-cd" id="heroCd" hidden></div>
+        <div class="cta center">
+          <a class="btn btn-gold btn-xl" href="#noms">Проголосовать</a>
+        </div>
+        <div class="partners" id="heroStrip"></div>
+      </div>
+        </div>
+  </section>
+
+  <div id="closed" class="closed" hidden>Голосование закрыто. Итоги — скоро!</div>
+  <div id="final" class="final-bar" hidden>Финал! В каждой номинации осталось двое — голосуй заново.</div>
+
+  <section class="sec" id="about">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>О премии</h2>
+        <p class="kicker">Minecraft Slay Awards</p>
+      </div>
+      <div class="about" id="aboutBox"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="noms">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Номинации 2026</h2>
+        <p>Поддержи любимых майнкрафтеров. Голосуй за лучших в каждой номинации.</p>
+      </div>
+      <div id="groups"><p class="loading">Загружаем номинации…</p></div>
+    </div>
+  </section>
+
+  <section class="sec" id="more" hidden>
+    <div class="wrap">
+      <div class="sec-head"><h2>Больше номинаций</h2></div>
+      <div class="car" id="car" tabindex="0" aria-roledescription="карусель" aria-label="Больше номинаций"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="giveaway" hidden>
+    <div class="wrap">
+      <div class="gw px" id="gwBox"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="sponsors">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Спонсоры</h2>
+        <p>Чтобы голос засчитался, подпишись на каналы с пометкой «обязательно». Это бесплатно и помогает премии жить.</p>
+      </div>
+      <div class="sponsors" id="sponsorList"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="winners" hidden>
+    <div class="wrap">
+      <div class="sec-head"><h2>Победители MineSlay</h2><p class="kicker">2026</p></div>
+      <div class="wins" id="winList"></div>
+    </div>
+  </section>
+
+
+  <section class="sec" id="suggest">
+    <div class="wrap narrow">
+      <div class="sec-head">
+        <h2>Предложить номинанта</h2>
+        <p>Кого-то не хватает? Предложи — мы проверим и добавим. Рассматриваем майнкрафтеров с каналом до 200 тысяч подписчиков.</p>
+      </div>
+      <form class="card px form" id="suggestForm" novalidate>
+        <label for="sgNom">Номинация</label>
+        <select id="sgNom" required></select>
+        <div class="two">
+          <div>
+            <label for="sgMc">Ник в Minecraft</label>
+            <input id="sgMc" maxlength="32" autocomplete="off" required placeholder="например, zhekach">
+          </div>
+          <div>
+            <label for="sgYt">YouTube-канал</label>
+            <input id="sgYt" maxlength="300" inputmode="url" autocomplete="off" required placeholder="youtube.com/@канал">
+          </div>
+        </div>
+        <label for="sgCm">Почему он? <span class="opt">необязательно</span></label>
+        <textarea id="sgCm" maxlength="500" rows="3" placeholder="Пара слов: чем запомнился в этом году"></textarea>
+        <label class="check"><input type="checkbox" id="sgRule" required> У канала меньше 200 тысяч подписчиков</label>
+        <button class="btn btn-main" type="submit">Отправить заявку</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="sec" id="faq">
+    <div class="wrap narrow">
+      <div class="sec-head"><h2>Вопрос-ответ</h2></div>
+      <div class="faq">
+        <details><summary>Через какой сервис проходит вход?</summary><p>Через Telegram, VK, Яндекс, Google, Twitch или по коду на почту — какие способы включены, видно в окне входа. Сайт получает только имя и ник: пароли, номер телефона и переписки он не видит.</p></details>
+        <details><summary>Как проходит голосование?</summary><p>В два этапа. В первом выбираем из всех номинантов. Двое лучших в каждой номинации выходят в финал, и там голосуем заново.</p></details>
+        <details><summary>Как голосуют зрители и жюри?</summary><p>Итог считается так: 70% — голоса зрителей, 30% — голоса жюри. Жюри — ютуберы и организаторы премии.</p></details>
+        <details><summary>Моего любимого майнкрафтера нет в списке</summary><p>Нажми «Предложить другого» в окне голосования или заполни форму «Предложить номинанта». Рассматриваем каналы до 200 тысяч подписчиков.</p></details>
+        <details><summary>Можно ли проголосовать за нескольких в одной номинации?</summary><p>Нет, один голос в каждой номинации. Пока этап открыт, свой выбор можно поменять — засчитывается последний.</p></details>
+        <details><summary>Зачем подписываться на спонсоров?</summary><p>Спонсоры помогают провести премию. Подписка бесплатная. Если ты вошёл через Telegram, сайт проверит её автоматически.</p></details>
+        <details><summary>Где смотреть церемонию?</summary><p>Ссылку на трансляцию опубликуем в Telegram-канале премии и здесь, в блоке с таймером.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="logo" href="#top"><span class="t1">MINE</span><span class="t2">SLAY</span></a>
+    <p class="foot-h">Подписывайся и следи за новостями</p>
+    <div class="socs big" id="socFoot"></div>
+    <div class="partners foot-p" id="footPartners"></div>
+    <nav class="foot-nav"><a href="#about">О премии</a><a href="#noms">Номинации</a><a href="#faq">Вопрос-ответ</a></nav>
+    <p class="links" id="footLinks"></p>
+    <p class="small">MineSlay — неофициальная премия сообщества. Не связана с Mojang Studios и Microsoft. Minecraft — товарный знак Mojang Synergies AB. Шрифт Monocraft — OFL 1.1.</p>
+  </div>
+</footer>
+
+
+<div class="modal" id="modal" hidden>
+  <div class="scrim" data-close></div>
+  <div class="dialog px" role="dialog" aria-modal="true" aria-labelledby="mTitle" tabindex="-1">
+    <button class="x" type="button" data-close aria-label="Закрыть">✕</button>
+    <div id="mBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/icons.js?v=98635c16"></script>
+<script src="/skin.js?v=c0aa4b58"></script>
+<script src="/app.js?v=790343db"></script>
+</body>
+</html>

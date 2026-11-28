@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<title>Админка — MineSlay</title>
+<link rel="icon" href="/items/spear.png" type="image/png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap">
+<link rel="preload" href="/fonts/Monocraft.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=2ec6a6e2">
+<style>
+body{padding-top:62px}
+.a-wrap{max-width:1160px;margin:0 auto;padding:24px 20px 80px}
+.a-h{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.a-h h1{margin:0;font:400 22px var(--px2)}
+.statrow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+.stat{background:var(--panel);box-shadow:inset 0 0 0 3px var(--line);padding:14px 16px;color:var(--muted);font-size:14px}
+.stat b{display:block;font:400 30px/1.1 var(--px);color:var(--text)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button{border:0;cursor:pointer;padding:10px 16px;background:var(--panel);color:var(--muted);font:400 19px var(--px);box-shadow:inset 0 0 0 3px var(--line)}
+.tabs button[aria-selected="true"]{background:var(--violet);color:#fff;box-shadow:inset 0 0 0 3px var(--purple)}
+.box{background:var(--panel);box-shadow:inset 0 0 0 3px var(--line);padding:18px;margin-bottom:14px}
+.grp-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:28px 0 12px}
+.a-wrap .grp-h input{width:320px!important;max-width:100%}
+.a-wrap .grp-h select{width:auto!important}
+.grp-h .lbl{color:var(--muted);font:400 16px var(--px)}
+details.nm{background:var(--panel);box-shadow:inset 0 0 0 3px var(--line);margin-bottom:10px}
+details.nm[open]{box-shadow:inset 0 0 0 3px var(--purple)}
+details.nm>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 16px}
+details.nm>summary::-webkit-details-marker{display:none}
+details.nm>summary .slot{width:46px;height:46px}details.nm>summary .slot svg{width:34px;height:34px}
+details.nm>summary b{font:400 21px var(--px);flex:1}
+details.nm>summary span{color:var(--muted);font-size:14px;white-space:nowrap}
+.nm-in{padding:4px 16px 18px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font:400 15px var(--px);padding:8px 6px;border-bottom:2px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td input{min-height:36px!important;padding:6px 8px!important;font-size:14px!important}
+.vbar{position:relative;height:22px;min-width:110px;background:var(--bg);box-shadow:inset 0 0 0 2px var(--line)}
+.vbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--violet),var(--pink))}
+.vbar span{position:relative;display:block;text-align:center;font:400 15px/22px var(--px)}
+.lead1 .vbar i{background:linear-gradient(90deg,#d97706,var(--gold))}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.acts .btn{min-height:34px;padding:4px 10px;font-size:15px}
+.btn-red{--c:#b42323;--hi:#f06a6a;--lo:#5c0f0f}
+.mini{width:34px;height:34px;display:block}
+.mini.portrait{object-fit:cover}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>div{flex:1;min-width:150px}
+.row label.btn{display:inline-flex;margin:0;color:#fff;font:400 19px var(--px)}
+.row label:not(.btn){display:block;margin:0 0 4px;font:400 15px var(--px);color:var(--muted)}
+.a-wrap input:not([type=checkbox]),.a-wrap select,.a-wrap textarea{width:100%;min-height:42px;padding:8px 10px;background:var(--bg);border:0;box-shadow:inset 0 0 0 2px var(--line2);font-size:15px}
+.a-wrap input:focus,.a-wrap select:focus,.a-wrap textarea:focus{outline:none;box-shadow:inset 0 0 0 2px var(--purple)}
+.sub-h{font:400 18px var(--px);color:var(--gold);margin:18px 0 8px}
+.pill{display:inline-block;padding:2px 8px;font:400 14px var(--px)}
+.pill.new{background:var(--gold);color:#2a1400}.pill.approved{background:#166534}.pill.rejected{background:#3f3f46}
+.iconpick{display:flex;flex-wrap:wrap;gap:4px}
+.iconpick button{border:0;padding:4px;background:var(--slot);cursor:pointer;line-height:0}
+.iconpick button[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--gold)}
+.iconpick svg{width:28px;height:28px}
+.login{max-width:420px;margin:60px auto}
+.scroll{overflow-x:auto}
+.muted{color:var(--muted)}
+@media (max-width:760px){.statrow{grid-template-columns:1fr 1fr}.hide-m{display:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="logo" href="/"><span class="t1">MINE</span><span class="t2">SLAY</span></a>
+  <span class="muted" style="font:400 19px var(--px)">админка</span>
+  <div class="acc" style="margin-left:auto"><a class="btn btn-sm" href="/">На сайт</a><button class="btn btn-sm" id="out" type="button" hidden>Выйти</button></div>
+</div></header>
+<main class="a-wrap" id="app"><p class="muted">Загрузка…</p></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/icons.js?v=98635c16"></script>
+<script src="/skin.js?v=c0aa4b58"></script>
+<script src="/admin.js?v=394ad774"></script>
+</body>
+</html>

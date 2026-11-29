@@ -17,7 +17,7 @@ if not exist "%USERPROFILE%\.cloudflared\cert.pem" (
   cloudflared.exe tunnel login || (echo Вход в Cloudflare не удался. & pause & exit /b)
 )
 
-cloudflared.exe tunnel info mineslay >nul 2>nul || cloudflared.exe tunnel create mineslay || (echo Не получилось создать туннель. & pause & exit /b)
+cloudflared.exe tunnel list --name mineslay 2>nul | findstr /i /c:" mineslay " >nul || cloudflared.exe tunnel create mineslay || (echo Не получилось создать туннель. & pause & exit /b)
 cloudflared.exe tunnel route dns --overwrite-dns mineslay mineslay.pro
 cloudflared.exe tunnel route dns --overwrite-dns mineslay www.mineslay.pro
 

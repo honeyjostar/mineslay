@@ -42,7 +42,7 @@ if not exist cloudflared.exe (
 
 rem --- если постоянный туннель mineslay.pro уже настроен (setup-tunnel.bat) — работаем на нём ---
 set NAMED=0
-if exist "%USERPROFILE%\.cloudflared\cert.pem" cloudflared.exe tunnel info mineslay >nul 2>nul && set NAMED=1
+if exist "%USERPROFILE%\.cloudflared\cert.pem" cloudflared.exe tunnel list --name mineslay 2>nul | findstr /i /c:" mineslay " >nul && set NAMED=1
 if "%NAMED%"=="1" set PUBLIC_URL=https://mineslay.pro
 
 start "MineSlay — сервер (не закрывай)" cmd /k npm start

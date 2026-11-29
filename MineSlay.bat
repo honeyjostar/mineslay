@@ -46,6 +46,15 @@ if not exist .env (
   call :writeenv
 )
 
+rem ---------- 2б. Пароль админки (создаётся один раз, лежит в файле на рабочем столе) ----------
+set "MS_NEWPW="
+findstr /r /c:"^ADMIN_PASSWORD=..*" .env >nul || set MS_NEWPW=1
+findstr /r /c:"^ADMIN_PASSWORD=123 *$" .env >nul && set MS_NEWPW=1
+if defined MS_NEWPW (
+  set MS_MODE=adminpw
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
+)
+
 rem ---------- 3. Пакеты ----------
 echo [3/7] Пакеты сайта...
 call npm install --no-audit --no-fund --loglevel=error
@@ -126,14 +135,14 @@ set ASSETS_URL=local
 set PUBLIC_URL=https://mineslay.pro
 rem вход через VK ID: приложение MineSlay (ID не секретный)
 findstr /r /c:"^VK_CLIENT_ID=..*" .env >nul || set VK_CLIENT_ID=54930309
-findstr /r /c:"^ADMIN_PASSWORD=123 *$" .env >nul && set "ADMIN_PASSWORD=%RANDOM%%RANDOM%%RANDOM%-%RANDOM%%RANDOM%%RANDOM%"
 taskkill /im cloudflared.exe /f >nul 2>nul
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
 start "MineSlay — сервер (не закрывай)" /min cmd /k npm start
 timeout /t 4 >nul
 echo.
 echo ================================================================
-echo   Сайт: https://mineslay.pro
+echo   Сайт: https://mineslay.pro     Админка: https://mineslay.pro/admin
+echo   Пароль админки — в файле «MineSlay — пароль админки.txt» на рабочем столе.
 echo   В первый раз HTTPS-сертификат получается до минуты.
 echo   Не закрывай это окно и свёрнутые окна «сервер» и «адрес домена».
 echo   Чтобы выключить сайт — закрой их все.
@@ -219,6 +228,23 @@ function Sync-Dns($cf, $ip) {
     }
   }
   return $changed
+}
+if ($env:MS_MODE -eq 'adminpw') {
+  $abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $bytes = New-Object byte[] 12; $rng.GetBytes($bytes)
+  $pw = 'Slay-' + (-join ($bytes | ForEach-Object { $abc[$_ % $abc.Length] }))
+  $p = 'C:\mineslay\.env'
+  $lines = [Collections.Generic.List[string]](Get-Content -LiteralPath $p -Encoding UTF8)
+  $i = -1; for ($n = 0; $n -lt $lines.Count; $n++) { if ($lines[$n] -match '^ADMIN_PASSWORD=') { $i = $n; break } }
+  if ($i -ge 0) { $lines[$i] = "ADMIN_PASSWORD=$pw" } else { $lines.Add("ADMIN_PASSWORD=$pw") }
+  [IO.File]::WriteAllLines($p, $lines, (New-Object Text.UTF8Encoding $false))
+  $txt = "Админка MineSlay: https://mineslay.pro/admin`r`nПароль: $pw`r`n`r`nНикому не показывай. Чтобы сменить — удали строку ADMIN_PASSWORD в C:\mineslay\.env и перезапусти MineSlay.bat."
+  $desk = [Environment]::GetFolderPath('Desktop')
+  [IO.File]::WriteAllText((Join-Path $desk 'MineSlay — пароль админки.txt'), $txt, (New-Object Text.UTF8Encoding $true))
+  Write-Host ''
+  Write-Host "      Пароль админки создан: $pw"
+  Write-Host '      Он сохранён в файле «MineSlay — пароль админки.txt» на рабочем столе.'
+  exit 0
 }
 if ($env:MS_MODE -eq 'smtp') {
   $mail = $env:MS_MAIL.Trim(); $pass = ($env:MS_PASS -replace '\s', '')

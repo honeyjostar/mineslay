@@ -681,3 +681,9 @@ html:has(.top.has-tk){scroll-padding-top:112px}
 /* логотипы серверов вместо фигурки */
 .fig.logo{object-fit:cover;border-radius:16%;box-shadow:0 0 0 2px var(--line),5px 5px 0 rgba(0,0,0,.35);background:#111;align-self:center;margin-bottom:8%}
 .tile img.logo{width:96px;height:96px;object-fit:cover;border-radius:16%}
+/* карточки выбора номинанта — одинаковой высоты, кнопка всегда внизу */
+.tile-w .tile{flex:1}
+.tile .tile-fig{height:128px;display:flex;align-items:flex-end;justify-content:center}
+.tile .tile-fig:has(.logo){align-items:center}
+.tile small{min-height:1.2em}
+.tile .pick-btn{margin-top:auto}

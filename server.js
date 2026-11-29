@@ -215,6 +215,12 @@ if (getSetting("people_v4", "") !== "1") {
   q("UPDATE nominees SET img='/servers/fan.webp', img_type='logo' WHERE name='Фан СМП' AND img=''").run();
   setSetting("people_v4", "1");
 }
+// разово (giveaway_v1): включаем розыгрыш лицензии Minecraft (выключить/поменять приз — в админке, «Настройки»)
+if (getSetting("giveaway_v1", "") !== "1") {
+  let gw = {}; try { gw = JSON.parse(getSetting("giveaway", "{}")) || {}; } catch {}
+  setSetting("giveaway", JSON.stringify({ on: true, title: gw.title || "Выиграй приз от MineSlay", text: gw.text || "Войди на сайт и участвуй в розыгрыше. Победителя выберем случайно в день церемонии.", prize: gw.prize || "Лицензия Minecraft" }));
+  setSetting("giveaway_v1", "1");
+}
 // разово: ссылка Spotlight
 if (getSetting("links_v2", "") !== "1") {
   q("UPDATE sponsors SET url=? WHERE name='Spotlight' AND (url='' OR url='https://t.me/')").run("https://t.me/spotlight_smp");

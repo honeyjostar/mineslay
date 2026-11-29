@@ -144,7 +144,8 @@ module.exports = {
     "Geode SMP": {"img": "/servers/geode.webp", "type": "logo"},
     "Spotlight": {"img": "/sponsors/spotlight.png", "type": "logo"},
     "Чайхана": {"img": "/servers/chaihana.webp", "type": "logo"},
-    "КОР": {"img": "/servers/kor.webp", "type": "logo"}
+    "КОР": {"img": "/servers/kor.webp", "type": "logo"},
+    "Фан СМП": {"img": "/servers/fan.webp", "type": "logo"}
   },
 
   // Спонсоры. tg — @username канала для проверки подписки (бот должен быть админом канала).

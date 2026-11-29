@@ -76,6 +76,11 @@ netsh advfirewall firewall show rule name=MineSlay-web >nul 2>nul || (echo      
 :fw_ok
 echo       Готово.
 
+rem ---------- 5б. Роутер: открываем порты 80 и 443 на этот ноут (UPnP) ----------
+echo       Роутер: открываю порты 80 и 443 на этот ноут...
+set MS_MODE=upnp
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
+
 rem ---------- 6. mineslay.pro -> домашний IP ----------
 echo [6/7] Направляю mineslay.pro на домашний IP...
 if not exist "%USERPROFILE%\.cloudflared\cert.pem" (echo Нет доступа к настройкам домена ^(cert.pem^). Пришли фото окна. & goto fail)
@@ -177,6 +182,26 @@ function Sync-Dns($cf, $ip) {
     }
   }
   return $changed
+}
+if ($env:MS_MODE -eq 'upnp') {
+  # IP ноута в домашней сети (адаптер, у которого шлюз — роутер 192.168.x.x)
+  $lan = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.IPv4DefaultGateway.NextHop -like '192.168.*' } | Select-Object -First 1
+  if (-not $lan) { Write-Host '      Не нашёл домашнюю сеть — сделай переадресацию портов в роутере вручную.'; exit 0 }
+  $myIp = @($lan.IPv4Address)[0].IPAddress
+  try {
+    $col = (New-Object -ComObject HNetCfg.NATUPnP).StaticPortMappingCollection
+    if (-not $col) { throw 'роутер не ответил по UPnP' }
+    foreach ($port in 80, 443) {
+      try { $col.Remove($port, 'TCP') } catch {}
+      $col.Add($port, 'TCP', $port, $myIp, $true, "MineSlay $port") | Out-Null
+    }
+    Write-Host "      Порты 80 и 443 открыты на ноут ($myIp)."
+  } catch {
+    Write-Host "      Автоматически не вышло ($($_.Exception.Message))."
+    Write-Host "      Сделай в роутере вручную: Интернет -> Переадресация портов, порты 80 и 443 (TCP) на $myIp."
+    Write-Host "      Если уже сделал — всё в порядке, просто жди."
+  }
+  exit 0
 }
 if ($env:MS_MODE -eq 'loop') {
   $host.UI.RawUI.WindowTitle = 'MineSlay — адрес домена (не закрывай)'

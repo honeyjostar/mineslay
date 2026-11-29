@@ -82,6 +82,9 @@ echo       Роутер: порты 80 и 443 должны быть переад
 rem ---------- 6. mineslay.pro -> домашний IP ----------
 echo [6/7] Направляю mineslay.pro на домашний IP...
 if not exist "%USERPROFILE%\.cloudflared\cert.pem" (echo Нет доступа к настройкам домена ^(cert.pem^). Пришли фото окна. & goto fail)
+rem закрываем старые окна «адрес домена» от прошлых запусков (старая версия ставила неверный адрес)
+set MS_MODE=kill
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
 set MS_MODE=once
 powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
 if errorlevel 1 (echo Не получилось обновить адрес домена. Пришли фото окна. & goto fail)
@@ -194,6 +197,12 @@ function Sync-Dns($cf, $ip) {
     }
   }
   return $changed
+}
+if ($env:MS_MODE -eq 'kill') {
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like "*'PS'*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  exit 0
 }
 if ($env:MS_MODE -eq 'loop') {
   $host.UI.RawUI.WindowTitle = 'MineSlay — адрес домена (не закрывай)'

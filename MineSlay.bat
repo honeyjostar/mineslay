@@ -9,6 +9,7 @@ echo   нужно включить сайт. НЕ кликай мышкой вн
 echo ================================================================
 echo.
 set "DIR=C:\mineslay"
+set "CADDY=C:\mineslay\caddy.exe"
 set "PATH=%ProgramFiles%\nodejs;%APPDATA%\npm;%PATH%"
 
 rem ---------- 1. Node.js ----------
@@ -52,10 +53,10 @@ if errorlevel 1 if not exist node_modules (echo npm install не прошёл. &
 
 rem ---------- 4. Caddy (HTTPS) ----------
 echo [4/7] Программа для HTTPS ^(Caddy^)...
-if not exist caddy.exe (
-  curl -L --fail -s -o caddy.exe "https://caddyserver.com/api/download?os=windows&arch=amd64" || (echo Не получилось скачать Caddy. & del caddy.exe 2>nul & goto fail)
+if not exist "%CADDY%" (
+  curl -L --fail -s -o "%CADDY%" "https://caddyserver.com/api/download?os=windows&arch=amd64" || (echo Не получилось скачать Caddy. & del "%CADDY%" 2>nul & goto fail)
 )
-if not exist caddy.exe (echo caddy.exe пропал — похоже, его убрал антивирус. Разреши его в Защитнике Windows и запусти снова. & goto fail)
+if not exist "%CADDY%" (echo caddy.exe пропал — похоже, его убрал антивирус. Разреши его в Защитнике Windows и запусти снова. & goto fail)
 > Caddyfile echo {
 >> Caddyfile echo 	log default {
 >> Caddyfile echo 		output file C:/mineslay/caddy.log
@@ -76,10 +77,7 @@ netsh advfirewall firewall show rule name=MineSlay-web >nul 2>nul || (echo      
 :fw_ok
 echo       Готово.
 
-rem ---------- 5б. Роутер: открываем порты 80 и 443 на этот ноут (UPnP) ----------
-echo       Роутер: открываю порты 80 и 443 на этот ноут...
-set MS_MODE=upnp
-powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
+echo       Роутер: порты 80 и 443 должны быть переадресованы на этот ноут ^(делается один раз вручную^).
 
 rem ---------- 6. mineslay.pro -> домашний IP ----------
 echo [6/7] Направляю mineslay.pro на домашний IP...
@@ -118,7 +116,7 @@ echo ================================================================
 echo.
 taskkill /im caddy.exe /f >nul 2>nul
 :caddy
-caddy.exe run --config Caddyfile --adapter caddyfile
+"%CADDY%" run --config "%DIR%\Caddyfile" --adapter caddyfile
 echo.
 echo Caddy остановился — перезапускаю через 10 секунд. Если повторяется — пришли фото окна и файл C:\mineslay\caddy.log
 timeout /t 10 >nul
@@ -160,12 +158,26 @@ function Get-Cf {
   $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($Matches[1] -replace '\s', ''))) | ConvertFrom-Json
   @{ H = @{ Authorization = "Bearer $($j.apiToken)" }; Base = "https://api.cloudflare.com/client/v4/zones/$($j.zoneID)/dns_records" }
 }
+function Test-PublicIp($ip) {
+  if ($ip -notmatch '^(\d+)\.(\d+)\.\d+\.\d+$') { return $false }
+  $a = [int]$Matches[1]; $b = [int]$Matches[2]
+  if ($a -in 0, 10, 127 -or $a -ge 224) { return $false }
+  if ($a -eq 100 -and $b -ge 64 -and $b -le 127) { return $false }
+  if ($a -eq 169 -and $b -eq 254) { return $false }
+  if ($a -eq 172 -and $b -ge 16 -and $b -le 31) { return $false }
+  if ($a -eq 192 -and $b -eq 168) { return $false }
+  return $true
+}
 function Get-MyIp {
-  # сначала российские сервисы — их VPN обычно пускает напрямую, и мы видим настоящий домашний IP
-  foreach ($u in 'https://ipv4-internet.yandex.net/api/v0/ip', 'https://2ip.ru', 'https://api.ipify.org') {
-    try { $ip = ((Invoke-WebRequest -Uri $u -UseBasicParsing -UserAgent 'curl/8.0' -TimeoutSec 10).Content | Out-String).Trim().Trim('"'); if ($ip -match '^\d+\.\d+\.\d+\.\d+$') { return $ip } } catch {}
+  # напрямую, мимо системного прокси (VPN вроде v2rayN), иначе увидим не домашний адрес
+  foreach ($u in 'https://ipv4-internet.yandex.net/api/v0/ip', 'https://api.ipify.org', 'https://ipv4.icanhazip.com') {
+    try {
+      $wc = New-Object Net.WebClient; $wc.Proxy = $null; $wc.Headers.Add('User-Agent', 'curl/8.0')
+      $ip = $wc.DownloadString($u).Trim().Trim('"')
+      if (Test-PublicIp $ip) { return $ip }
+    } catch {}
   }
-  throw 'не удалось узнать внешний IP'
+  throw 'не удалось узнать домашний IP (выключи VPN на ноуте и запусти снова)'
 }
 function Sync-Dns($cf, $ip) {
   $changed = $false
@@ -182,26 +194,6 @@ function Sync-Dns($cf, $ip) {
     }
   }
   return $changed
-}
-if ($env:MS_MODE -eq 'upnp') {
-  # IP ноута в домашней сети (адаптер, у которого шлюз — роутер 192.168.x.x)
-  $lan = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.IPv4DefaultGateway.NextHop -like '192.168.*' } | Select-Object -First 1
-  if (-not $lan) { Write-Host '      Не нашёл домашнюю сеть — сделай переадресацию портов в роутере вручную.'; exit 0 }
-  $myIp = @($lan.IPv4Address)[0].IPAddress
-  try {
-    $col = (New-Object -ComObject HNetCfg.NATUPnP).StaticPortMappingCollection
-    if (-not $col) { throw 'роутер не ответил по UPnP' }
-    foreach ($port in 80, 443) {
-      try { $col.Remove($port, 'TCP') } catch {}
-      $col.Add($port, 'TCP', $port, $myIp, $true, "MineSlay $port") | Out-Null
-    }
-    Write-Host "      Порты 80 и 443 открыты на ноут ($myIp)."
-  } catch {
-    Write-Host "      Автоматически не вышло ($($_.Exception.Message))."
-    Write-Host "      Сделай в роутере вручную: Интернет -> Переадресация портов, порты 80 и 443 (TCP) на $myIp."
-    Write-Host "      Если уже сделал — всё в порядке, просто жди."
-  }
-  exit 0
 }
 if ($env:MS_MODE -eq 'loop') {
   $host.UI.RawUI.WindowTitle = 'MineSlay — адрес домена (не закрывай)'

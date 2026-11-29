@@ -200,6 +200,11 @@ if (getSetting("people_v2", "") !== "1") {
   });
   setSetting("people_v2", "1");
 }
+// разово (people_v3): логотип сервера КОР
+if (getSetting("people_v3", "") !== "1") {
+  q("UPDATE nominees SET img='/servers/kor.webp', img_type='logo' WHERE name='КОР' AND img=''").run();
+  setSetting("people_v3", "1");
+}
 // разово: ссылка Spotlight
 if (getSetting("links_v2", "") !== "1") {
   q("UPDATE sponsors SET url=? WHERE name='Spotlight' AND (url='' OR url='https://t.me/')").run("https://t.me/spotlight_smp");

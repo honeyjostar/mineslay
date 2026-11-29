@@ -6,9 +6,17 @@ echo   Удаляю старые записи GitHub в Cloudflare, привяз
 echo   mineslay.pro к ноуту и запускаю сайт. Ничего нажимать не надо.
 echo ================================================================
 echo.
-if not exist "C:\mineslay\cloudflared.exe" (echo Сначала запусти mineslay.bat — он ставит сайт. & pause & exit /b)
+if not exist "C:\mineslay\package.json" (echo Сначала запусти mineslay.bat — он ставит сайт. & pause & exit /b)
 if not exist "%USERPROFILE%\.cloudflared\cert.pem" (echo Нет входа в Cloudflare. Сначала запусти mineslay.bat. & pause & exit /b)
 cd /d C:\mineslay
+set "CF=C:\mineslay\cloudflared.exe"
+if not exist "%CF%" (
+  echo Скачиваю cloudflared заново ^(его, похоже, убрал антивирус^)...
+  curl -L --fail -s -o "%CF%" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe || (echo Не получилось скачать cloudflared. Проверь интернет. & pause & exit /b)
+)
+
+rem свежий запускатор сайта
+curl -L --fail -s -o start-public.new https://raw.githubusercontent.com/honeyjostar/mineslay/server/start-public.bat && move /y start-public.new start-public.bat >nul
 
 echo [1/3] Удаляю старые записи, которые ведут на GitHub...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
@@ -19,8 +27,8 @@ if errorlevel 1 (
 )
 
 echo [2/3] Привязываю mineslay.pro и www.mineslay.pro к туннелю...
-cloudflared.exe tunnel route dns --overwrite-dns mineslay mineslay.pro || (echo Не вышло привязать mineslay.pro. Сфоткай окно и пришли. & pause & exit /b)
-cloudflared.exe tunnel route dns --overwrite-dns mineslay www.mineslay.pro
+"%CF%" tunnel route dns --overwrite-dns mineslay mineslay.pro || (echo Не вышло привязать mineslay.pro. Сфоткай окно и пришли. & pause & exit /b)
+"%CF%" tunnel route dns --overwrite-dns mineslay www.mineslay.pro
 
 echo [3/3] Запускаю сайт. Через полминуты открывай https://mineslay.pro
 echo.

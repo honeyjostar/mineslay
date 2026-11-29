@@ -15,6 +15,9 @@ const BOT_USERNAME = (process.env.BOT_USERNAME || "").replace(/^@/, "");
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";  // пароль входа в /admin
 const ADMIN_TG_IDS = (process.env.ADMIN_TG_IDS || "").split(",").map(s => s.trim()).filter(Boolean);
 // Почты админов через запятую: аккаунт, зарегистрированный (или вошедший кодом) на эту почту, — сразу админ
+// Личные входы в админку: ADMIN_USERS=Tim:пароль,Max:пароль (создаёт MineSlay.bat). Если задано — общий ADMIN_PASSWORD не работает.
+const ADMIN_USERS = (process.env.ADMIN_USERS || "").split(",").map(s => s.trim()).filter(Boolean)
+  .map(s => { const i = s.indexOf(":"); return i > 0 ? { name: s.slice(0, i).trim(), pass: s.slice(i + 1) } : null; }).filter(u => u && u.name && u.pass.length >= 8);
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 const DEV_LOGIN = process.env.DEV_LOGIN === "1";           // вход без Telegram — ТОЛЬКО для теста на своём ПК
 const PROD = process.env.NODE_ENV === "production";
@@ -114,6 +117,7 @@ function addCol(table, col, def) {
 }
 addCol("users", "via", "TEXT DEFAULT ''");
 addCol("sessions", "captcha_until", "INTEGER DEFAULT 0");
+addCol("sessions", "admin_name", "TEXT DEFAULT ''");
 addCol("users", "jury", "INTEGER DEFAULT 0");
 addCol("groups_", "layout", "TEXT DEFAULT 'grid'");
 addCol("nominees", "finalist", "INTEGER DEFAULT 0");
@@ -279,10 +283,10 @@ function cookies(req) {
   (req.headers.cookie || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
   return out;
 }
-function startSession(res, userId, admin) {
+function startSession(res, userId, admin, adminName) {
   const token = crypto.randomBytes(32).toString("hex");
-  const days = 60;
-  q("INSERT INTO sessions(token,user_id,admin,expires) VALUES(?,?,?,?)").run(token, userId, admin ? 1 : 0, now() + days * 864e5);
+  const days = userId ? 60 : 14; // вход только по паролю админки живёт 2 недели
+  q("INSERT INTO sessions(token,user_id,admin,expires,admin_name) VALUES(?,?,?,?,?)").run(token, userId, admin ? 1 : 0, now() + days * 864e5, adminName || "");
   res.append("Set-Cookie", `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86400}${PROD ? "; Secure" : ""}`);
 }
 app.use((req, res, next) => {
@@ -292,12 +296,13 @@ app.use((req, res, next) => {
     const s = q("SELECT * FROM sessions WHERE token=? AND expires>?").get(sid, now());
     if (s) {
       req.sid = sid;
-      req.isAdmin = !!s.admin;
+      req.isAdmin = !!s.admin; req.adminName = s.admin_name || "";
       req.captchaOk = !CAPTCHA_ON || (s.captcha_until || 0) > now();
       if (s.user_id) {
         req.user = q("SELECT * FROM users WHERE id=?").get(s.user_id) || null;
         if (req.user && req.user.tg_id && ADMIN_TG_IDS.includes(String(req.user.tg_id))) req.isAdmin = true;
         if (req.user && (req.user.admin || (req.user.email && ADMIN_EMAILS.includes(req.user.email)))) req.isAdmin = true;
+        if (req.isAdmin && !req.adminName && req.user) req.adminName = req.user.name || "";
       }
     }
   }
@@ -784,14 +789,25 @@ app.post("/api/suggest", needUser, limit("suggest", 15, 3600e3), (req, res) => {
 });
 
 // ---------- Админка ----------
+const sameSecret = (a, b) => crypto.timingSafeEqual(crypto.createHash("sha256").update(String(a)).digest(), crypto.createHash("sha256").update(String(b)).digest());
 app.post("/api/admin/login", limit("admin", 10, 900e3), (req, res) => {
-  const p = String(req.body.password || "");
-  if (!ADMIN_PASSWORD) return res.status(403).json({ error: "ADMIN_PASSWORD не задан в .env" });
-  const a = crypto.createHash("sha256").update(p).digest(), b = crypto.createHash("sha256").update(ADMIN_PASSWORD).digest();
-  if (!crypto.timingSafeEqual(a, b)) return res.status(403).json({ error: "Неверный пароль" });
-  if (req.sid) q("UPDATE sessions SET admin=1 WHERE token=?").run(req.sid);
-  else startSession(res, null, true);
-  res.json({ ok: true });
+  const p = String(req.body.password || ""), login = String(req.body.login || "").trim().toLowerCase();
+  let who = "";
+  if (ADMIN_USERS.length) {
+    // строго личные входы: логин + свой пароль
+    const u = ADMIN_USERS.find(x => x.name.toLowerCase() === login);
+    const ok = sameSecret(p, u ? u.pass : crypto.randomBytes(16).toString("hex")); // сравниваем всегда — одинаковое время ответа
+    if (!u || !ok) { console.log(`[админка] неудачный вход: «${login.slice(0, 32)}» с ${req.ip}`); return res.status(403).json({ error: "Неверный логин или пароль" }); }
+    who = u.name;
+  } else {
+    if (!ADMIN_PASSWORD) return res.status(403).json({ error: "Вход в админку не настроен — запусти MineSlay.bat на сервере" });
+    if (!sameSecret(p, ADMIN_PASSWORD)) return res.status(403).json({ error: "Неверный пароль" });
+    who = "Админ";
+  }
+  console.log(`[админка] вход: ${who} с ${req.ip}`);
+  if (req.sid) q("UPDATE sessions SET admin=1, admin_name=? WHERE token=?").run(who, req.sid);
+  else startSession(res, null, true, who);
+  res.json({ ok: true, name: who });
 });
 
 const admin = express.Router();
@@ -828,6 +844,7 @@ admin.get("/overview", (req, res) => {
     jury: q("SELECT COUNT(*) c FROM users WHERE jury=1").get().c,
     newSuggestions: q("SELECT COUNT(*) c FROM suggestions WHERE status='new'").get().c
   };
+  st.adminName = req.adminName || "Админ"; st.adminLogins = ADMIN_USERS.map(u => u.name);
   res.json(st);
 });
 

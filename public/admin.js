@@ -32,12 +32,13 @@
   // ---------- вход ----------
   function loginView() {
     app.innerHTML = '<form class="card px form login" id="lf"><h1 style="font:400 20px var(--px2);margin:0 0 12px">Вход в админку</h1>' +
-      '<label for="pw">Пароль админки</label><input id="pw" type="password" autocomplete="current-password" autofocus required>' +
+      '<label for="lg">Логин</label><input id="lg" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Tim или Max" autofocus required>' +
+      '<label for="pw" style="margin-top:10px">Пароль</label><input id="pw" type="password" autocomplete="current-password" required>' +
       '<button class="btn btn-main" type="submit" style="margin-top:16px;width:100%">Войти</button>' +
-      '<p class="note" style="margin-top:14px">Пароль лежит на ноуте-сервере в файле «MineSlay — пароль админки.txt» на рабочем столе. Или зарегистрируйся на сайте с почтой админа — тогда админка откроется сама, без пароля.</p></form>';
+      '<p class="note" style="margin-top:14px">Вход только для админов. Логины и пароли — на ноуте-сервере в файле «MineSlay — пароли админки.txt» на рабочем столе.</p></form>';
     $("#lf").addEventListener("submit", function (e) {
       e.preventDefault();
-      api("POST", "/api/admin/login", { password: $("#pw").value }).then(function (r) {
+      api("POST", "/api/admin/login", { login: $("#lg").value, password: $("#pw").value }).then(function (r) {
         if (!r.ok) return toast(r.data.error || "Ошибка", true);
         load();
       });
@@ -48,7 +49,7 @@
     return api("GET", "/api/admin/overview").then(function (r) {
       if (r.status === 403) { $("#out").hidden = true; return loginView(); }
       if (!r.ok) { app.innerHTML = '<p class="err">' + esc(r.data.error || "Ошибка загрузки") + "</p>"; return; }
-      D = r.data; $("#out").hidden = false; render();
+      D = r.data; $("#out").hidden = false; $("#who").textContent = "Вы: " + (D.adminName || "админ"); render();
     });
   }
   $("#out").addEventListener("click", function () { api("POST", "/api/auth/logout", {}).then(function () { location.href = "/"; }); });

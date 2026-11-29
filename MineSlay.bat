@@ -46,10 +46,9 @@ if not exist .env (
   call :writeenv
 )
 
-rem ---------- 2б. Пароль админки (создаётся один раз, лежит в файле на рабочем столе) ----------
+rem ---------- 2б. Личные входы в админку для Тима и Макса (создаются один раз, лежат в файле на рабочем столе) ----------
 set "MS_NEWPW="
-findstr /r /c:"^ADMIN_PASSWORD=..*" .env >nul || set MS_NEWPW=1
-findstr /r /c:"^ADMIN_PASSWORD=123 *$" .env >nul && set MS_NEWPW=1
+findstr /r /c:"^ADMIN_USERS=..*" .env >nul || set MS_NEWPW=1
 if defined MS_NEWPW (
   set MS_MODE=adminpw
   powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
@@ -142,7 +141,7 @@ timeout /t 4 >nul
 echo.
 echo ================================================================
 echo   Сайт: https://mineslay.pro     Админка: https://mineslay.pro/admin
-echo   Пароль админки — в файле «MineSlay — пароль админки.txt» на рабочем столе.
+echo   Логины и пароли админки — в файле «MineSlay — пароли админки.txt» на рабочем столе.
 echo   В первый раз HTTPS-сертификат получается до минуты.
 echo   Не закрывай это окно и свёрнутые окна «сервер» и «адрес домена».
 echo   Чтобы выключить сайт — закрой их все.
@@ -231,19 +230,24 @@ function Sync-Dns($cf, $ip) {
 }
 if ($env:MS_MODE -eq 'adminpw') {
   $abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
-  $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $bytes = New-Object byte[] 12; $rng.GetBytes($bytes)
-  $pw = 'Slay-' + (-join ($bytes | ForEach-Object { $abc[$_ % $abc.Length] }))
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  function New-Pw { $b = New-Object byte[] 14; $rng.GetBytes($b); 'Slay-' + (-join ($b | ForEach-Object { $abc[$_ % $abc.Length] })) }
+  $tim = New-Pw; $max = New-Pw
   $p = 'C:\mineslay\.env'
   $lines = [Collections.Generic.List[string]](Get-Content -LiteralPath $p -Encoding UTF8)
-  $i = -1; for ($n = 0; $n -lt $lines.Count; $n++) { if ($lines[$n] -match '^ADMIN_PASSWORD=') { $i = $n; break } }
-  if ($i -ge 0) { $lines[$i] = "ADMIN_PASSWORD=$pw" } else { $lines.Add("ADMIN_PASSWORD=$pw") }
+  # общий пароль больше не нужен — только личные входы
+  for ($n = $lines.Count - 1; $n -ge 0; $n--) { if ($lines[$n] -match '^(ADMIN_PASSWORD|ADMIN_USERS)=') { $lines.RemoveAt($n) } }
+  $lines.Add('ADMIN_PASSWORD='); $lines.Add("ADMIN_USERS=Tim:$tim,Max:$max")
   [IO.File]::WriteAllLines($p, $lines, (New-Object Text.UTF8Encoding $false))
-  $txt = "Админка MineSlay: https://mineslay.pro/admin`r`nПароль: $pw`r`n`r`nНикому не показывай. Чтобы сменить — удали строку ADMIN_PASSWORD в C:\mineslay\.env и перезапусти MineSlay.bat."
+  $txt = "Админка MineSlay: https://mineslay.pro/admin`r`n`r`nТим   — логин: Tim   пароль: $tim`r`nМакс  — логин: Max   пароль: $max`r`n`r`nКаждый входит под своим логином, никому не показывайте.`r`nЧтобы сменить пароли — удалите строку ADMIN_USERS в C:\mineslay\.env и перезапустите MineSlay.bat."
   $desk = [Environment]::GetFolderPath('Desktop')
-  [IO.File]::WriteAllText((Join-Path $desk 'MineSlay — пароль админки.txt'), $txt, (New-Object Text.UTF8Encoding $true))
+  Remove-Item -LiteralPath (Join-Path $desk 'MineSlay — пароль админки.txt') -ErrorAction SilentlyContinue
+  [IO.File]::WriteAllText((Join-Path $desk 'MineSlay — пароли админки.txt'), $txt, (New-Object Text.UTF8Encoding $true))
   Write-Host ''
-  Write-Host "      Пароль админки создан: $pw"
-  Write-Host '      Он сохранён в файле «MineSlay — пароль админки.txt» на рабочем столе.'
+  Write-Host '      Созданы личные входы в админку:'
+  Write-Host "        Тим  — логин Tim, пароль $tim"
+  Write-Host "        Макс — логин Max, пароль $max"
+  Write-Host '      Они сохранены в файле «MineSlay — пароли админки.txt» на рабочем столе.'
   exit 0
 }
 if ($env:MS_MODE -eq 'smtp') {

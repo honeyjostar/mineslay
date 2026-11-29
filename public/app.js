@@ -385,7 +385,6 @@
     var tiles = n.nominees.map(function (x) {
       return '<div class="tile-w"><button class="tile" type="button" data-nee="' + x.id + '"' + (x.id === mine ? ' aria-current="true"' : "") + ">" +
         '<span class="tile-fig">' + figure(x, 4, "full") + "</span><b>" + esc(x.name) + "</b>" +
-        (x.mc && x.mc !== x.name ? "<small>" + esc(x.mc) + "</small>" : x.yt ? "" : "<small>&nbsp;</small>") +
         (x.yt ? '<span class="yt" role="link" tabindex="0" data-yt="' + esc(x.yt) + '" title="YouTube-канал" aria-label="YouTube-канал ' + esc(x.name) + '">' + YT_PX + "</span>" : "") +
         '<span class="pick-btn">' + (x.id === mine ? "Твой выбор" : "Выбрать") + "</span></button></div>";
     }).join("");

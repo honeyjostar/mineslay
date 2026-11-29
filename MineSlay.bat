@@ -49,6 +49,7 @@ if not exist .env (
 rem ---------- 2б. Личные входы в админку для Тима и Макса (создаются один раз, лежат в файле на рабочем столе) ----------
 set "MS_NEWPW="
 findstr /r /c:"^ADMIN_USERS=..*" .env >nul || set MS_NEWPW=1
+findstr /r /c:"^ADMIN_USERS=Tim:" .env >nul && set MS_NEWPW=1
 if defined MS_NEWPW (
   set MS_MODE=adminpw
   powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
@@ -231,22 +232,22 @@ function Sync-Dns($cf, $ip) {
 if ($env:MS_MODE -eq 'adminpw') {
   $abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
   $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-  function New-Pw { $b = New-Object byte[] 14; $rng.GetBytes($b); 'Slay-' + (-join ($b | ForEach-Object { $abc[$_ % $abc.Length] })) }
+  function New-Pw { $b = New-Object byte[] 24; $rng.GetBytes($b); (-join ($b | ForEach-Object { $abc[$_ % $abc.Length] })) }
   $tim = New-Pw; $max = New-Pw
   $p = 'C:\mineslay\.env'
   $lines = [Collections.Generic.List[string]](Get-Content -LiteralPath $p -Encoding UTF8)
   # общий пароль больше не нужен — только личные входы
   for ($n = $lines.Count - 1; $n -ge 0; $n--) { if ($lines[$n] -match '^(ADMIN_PASSWORD|ADMIN_USERS)=') { $lines.RemoveAt($n) } }
-  $lines.Add('ADMIN_PASSWORD='); $lines.Add("ADMIN_USERS=Tim:$tim,Max:$max")
+  $lines.Add('ADMIN_PASSWORD='); $lines.Add("ADMIN_USERS=11111:${tim}:Тим,22222:${max}:Макс")
   [IO.File]::WriteAllLines($p, $lines, (New-Object Text.UTF8Encoding $false))
-  $txt = "Админка MineSlay: https://mineslay.pro/admin`r`n`r`nТим   — логин: Tim   пароль: $tim`r`nМакс  — логин: Max   пароль: $max`r`n`r`nКаждый входит под своим логином, никому не показывайте.`r`nЧтобы сменить пароли — удалите строку ADMIN_USERS в C:\mineslay\.env и перезапустите MineSlay.bat."
+  $txt = "Админка MineSlay: https://mineslay.pro/admin`r`n(или обычная форма «Войти» на сайте — туда тоже можно ввести эти логин и пароль)`r`n`r`nТим   — логин: 11111   пароль: $tim`r`nМакс  — логин: 22222   пароль: $max`r`n`r`nКаждый входит под своим логином, никому не показывайте.`r`n10 неверных паролей с одного адреса — этот адрес навсегда теряет доступ к админке.`r`nЧтобы сменить пароли — удалите строку ADMIN_USERS в C:\mineslay\.env и перезапустите MineSlay.bat."
   $desk = [Environment]::GetFolderPath('Desktop')
   Remove-Item -LiteralPath (Join-Path $desk 'MineSlay — пароль админки.txt') -ErrorAction SilentlyContinue
   [IO.File]::WriteAllText((Join-Path $desk 'MineSlay — пароли админки.txt'), $txt, (New-Object Text.UTF8Encoding $true))
   Write-Host ''
   Write-Host '      Созданы личные входы в админку:'
-  Write-Host "        Тим  — логин Tim, пароль $tim"
-  Write-Host "        Макс — логин Max, пароль $max"
+  Write-Host "        Тим  — логин 11111, пароль $tim"
+  Write-Host "        Макс — логин 22222, пароль $max"
   Write-Host '      Они сохранены в файле «MineSlay — пароли админки.txt» на рабочем столе.'
   exit 0
 }

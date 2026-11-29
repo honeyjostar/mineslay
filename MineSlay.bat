@@ -124,6 +124,8 @@ set DEV_LOGIN=0
 set NODE_ENV=production
 set ASSETS_URL=local
 set PUBLIC_URL=https://mineslay.pro
+rem вход через VK ID: приложение MineSlay (ID не секретный)
+findstr /r /c:"^VK_CLIENT_ID=..*" .env >nul || set VK_CLIENT_ID=54930309
 findstr /r /c:"^ADMIN_PASSWORD=123 *$" .env >nul && set "ADMIN_PASSWORD=%RANDOM%%RANDOM%%RANDOM%-%RANDOM%%RANDOM%%RANDOM%"
 taskkill /im cloudflared.exe /f >nul 2>nul
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"

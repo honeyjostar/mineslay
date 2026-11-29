@@ -51,6 +51,25 @@ echo [3/7] Пакеты сайта...
 call npm install --no-audit --no-fund --loglevel=error
 if errorlevel 1 if not exist node_modules (echo npm install не прошёл. & goto fail)
 
+rem ---------- 3б. Почта для кодов регистрации (один раз) ----------
+findstr /r /c:"^SMTP_HOST=..*" .env >nul && goto mail_ok
+echo.
+echo ================================================================
+echo   Почта для кодов регистрации. Нужен ящик Яндекса или Mail.ru
+echo   и ПАРОЛЬ ПРИЛОЖЕНИЯ ^(не обычный пароль от ящика^).
+echo   Просто нажми Enter — пропустить ^(регистрация пока не заработает^).
+echo ================================================================
+set "MS_MAIL="
+set /p MS_MAIL="Адрес ящика: "
+if not defined MS_MAIL goto mail_ok
+set "MS_PASS="
+set /p MS_PASS="Пароль приложения: "
+if not defined MS_PASS goto mail_ok
+set MS_MODE=smtp
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
+set "MS_PASS="
+:mail_ok
+
 rem ---------- 4. Caddy (HTTPS) ----------
 echo [4/7] Программа для HTTPS ^(Caddy^)...
 if not exist "%CADDY%" (
@@ -107,7 +126,8 @@ set ASSETS_URL=local
 set PUBLIC_URL=https://mineslay.pro
 findstr /r /c:"^ADMIN_PASSWORD=123 *$" .env >nul && set "ADMIN_PASSWORD=%RANDOM%%RANDOM%%RANDOM%-%RANDOM%%RANDOM%%RANDOM%"
 taskkill /im cloudflared.exe /f >nul 2>nul
-netstat -ano | findstr /r /c:":3000 .*LISTENING" >nul && (echo       Сервер уже запущен — использую его.) || start "MineSlay — сервер (не закрывай)" /min cmd /k npm start
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
+start "MineSlay — сервер (не закрывай)" /min cmd /k npm start
 timeout /t 4 >nul
 echo.
 echo ================================================================
@@ -197,6 +217,31 @@ function Sync-Dns($cf, $ip) {
     }
   }
   return $changed
+}
+if ($env:MS_MODE -eq 'smtp') {
+  $mail = $env:MS_MAIL.Trim(); $pass = ($env:MS_PASS -replace '\s', '')
+  $smtpHost = if ($mail -match '@(mail|bk|list|inbox|internet)\.ru$') { 'smtp.mail.ru' } else { 'smtp.yandex.ru' }
+  Write-Host "      Проверяю вход в $smtpHost ..."
+  $env:H = $smtpHost; $env:U = $mail; $env:P = $pass
+  $js = "require('nodemailer').createTransport({host:process.env.H,port:465,secure:true,auth:{user:process.env.U,pass:process.env.P}}).verify().then(()=>{console.log('OK');process.exit(0)},e=>{console.log(e.message);process.exit(1)})"
+  $ok = $false
+  try { $res = (& node -e $js 2>&1 | Out-String); $ok = ($LASTEXITCODE -eq 0) } catch { $res = $_.Exception.Message }
+  if (-not $ok) {
+    Write-Host "      Почта не приняла вход: $($res.Trim())"
+    Write-Host '      Проверь адрес и что это ПАРОЛЬ ПРИЛОЖЕНИЯ. Почта пока не сохранена — при следующем запуске спрошу снова.'
+    exit 0
+  }
+  $p = 'C:\mineslay\.env'
+  $lines = [Collections.Generic.List[string]](Get-Content -LiteralPath $p -Encoding UTF8)
+  $set = [ordered]@{ SMTP_HOST = $smtpHost; SMTP_PORT = '465'; SMTP_USER = $mail; SMTP_PASS = $pass; SMTP_FROM = $mail }
+  foreach ($k in $set.Keys) {
+    $i = -1
+    for ($n = 0; $n -lt $lines.Count; $n++) { if ($lines[$n] -match "^$k=") { $i = $n; break } }
+    if ($i -ge 0) { $lines[$i] = "$k=$($set[$k])" } else { $lines.Add("$k=$($set[$k])") }
+  }
+  [IO.File]::WriteAllLines($p, $lines, (New-Object Text.UTF8Encoding $false))
+  Write-Host '      Почта работает и сохранена. Коды регистрации будут приходить с неё.'
+  exit 0
 }
 if ($env:MS_MODE -eq 'kill') {
   Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |

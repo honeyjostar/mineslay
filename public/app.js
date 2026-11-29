@@ -65,6 +65,8 @@
 
   // ---------- фигурки номинантов ----------
   // Своё фото номинанта, иначе — рендер по умолчанию (скин Макса). Скин 64×64 рисуется, остальное — картинкой
+  // пиксельный значок YouTube (в стиле Minecraft) — под фигуркой номинанта со своим каналом
+  var YT_PX = '<svg class="yt-px" viewBox="0 0 14 10" width="42" height="30" shape-rendering="crispEdges" aria-hidden="true"><path fill="#ff5a4f" d="M1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM0 1h1v1h-1zM13 1h1v1h-1z"/><path fill="#e62117" d="M1 1h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1z"/><path fill="#ffffff" d="M5 2h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM5 7h1v1h-1z"/><path fill="#a3120c" d="M0 8h1v1h-1zM13 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1z"/></svg>';
   function figOf(n) { return n && n.img ? { img: n.img, imgType: n.imgType } : S.defaultFig; }
   function figure(n, scale, mode, flip) {
     var f = figOf(n), h = (mode === "bust" ? 16 : 32) * scale, tr = flip ? ";transform:scaleX(-1)" : "";
@@ -296,7 +298,7 @@
     $("#winList").innerHTML = w.map(function (x) {
       return '<div class="win px"><div class="win-fig">' + figure(x, 4, "full") + '<span class="win-ic">' + iconSVG(x.icon, 40) + "</span></div>" +
         "<small>" + esc(x.nomination) + "</small><b>" + esc(x.name) + "</b>" +
-        (x.yt ? '<a class="yt" href="' + esc(x.yt) + '" target="_blank" rel="noopener">YouTube</a>' : "") + "</div>";
+        (x.yt ? '<a class="yt" href="' + esc(x.yt) + '" target="_blank" rel="noopener" title="YouTube-канал" aria-label="YouTube-канал ' + esc(x.name) + '">' + YT_PX + "</a>" : "") + "</div>";
     }).join("");
     paint($("#winList"));
   }
@@ -382,9 +384,10 @@
     var mine = S.myVotes[n.id];
     var tiles = n.nominees.map(function (x) {
       return '<div class="tile-w"><button class="tile" type="button" data-nee="' + x.id + '"' + (x.id === mine ? ' aria-current="true"' : "") + ">" +
-        '<span class="tile-fig">' + figure(x, 4, "full") + "</span><b>" + esc(x.name) + "</b>" + "<small>" + (x.mc && x.mc !== x.name ? esc(x.mc) : "&nbsp;") + "</small>" +
-        '<span class="pick-btn">' + (x.id === mine ? "Твой выбор" : "Выбрать") + "</span></button>" +
-        (x.yt ? '<a class="yt" href="' + esc(x.yt) + '" target="_blank" rel="noopener">▶ YouTube</a>' : "") + "</div>";
+        '<span class="tile-fig">' + figure(x, 4, "full") + "</span><b>" + esc(x.name) + "</b>" +
+        (x.mc && x.mc !== x.name ? "<small>" + esc(x.mc) + "</small>" : x.yt ? "" : "<small>&nbsp;</small>") +
+        (x.yt ? '<span class="yt" role="link" tabindex="0" data-yt="' + esc(x.yt) + '" title="YouTube-канал" aria-label="YouTube-канал ' + esc(x.name) + '">' + YT_PX + "</span>" : "") +
+        '<span class="pick-btn">' + (x.id === mine ? "Твой выбор" : "Выбрать") + "</span></button></div>";
     }).join("");
     var body = openModal(
       '<div class="m-h"><div class="slot">' + iconSVG(n.icon, 48) + "</div><div>" +
@@ -397,7 +400,13 @@
         '<button class="btn btn-main" type="submit">Отправить</button></form></div>' : ""), "wide");
     paint(body);
     $$(".tile", body).forEach(function (t) {
-      t.addEventListener("click", function () { confirmVote(n, Number(t.getAttribute("data-nee"))); });
+      t.addEventListener("click", function (e) {
+        var y = e.target.closest("[data-yt]"); // значок YouTube внутри карточки — открываем канал, а не голосуем
+        if (y) { e.stopPropagation(); window.open(y.getAttribute("data-yt"), "_blank", "noopener"); return; }
+        confirmVote(n, Number(t.getAttribute("data-nee")));
+      });
+      var yk = $("[data-yt]", t);
+      if (yk) yk.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); window.open(yk.getAttribute("data-yt"), "_blank", "noopener"); } });
     });
     var tg = $("#sgToggle", body);
     if (tg) tg.addEventListener("click", function () { var f = $("#mSg"); f.hidden = !f.hidden; if (!f.hidden) $("#mSgMc").focus(); });

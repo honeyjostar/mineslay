@@ -687,3 +687,7 @@ html:has(.top.has-tk){scroll-padding-top:112px}
 .tile .tile-fig:has(.logo){align-items:center}
 .tile small{min-height:1.2em}
 .tile .pick-btn{margin-top:auto}
+/* ссылка на YouTube номинанта — пиксельный значок */
+.yt{display:inline-flex;justify-content:center;align-self:center;line-height:0;padding:2px;transition:transform .15s,filter .15s}
+.yt:hover{transform:translateY(-2px);filter:drop-shadow(0 0 6px rgba(230,33,23,.55));text-decoration:none}
+.yt-px{display:block;width:42px;height:30px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.45))}

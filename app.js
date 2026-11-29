@@ -868,9 +868,21 @@
     } catch (e) {}
   }
   function clickSound() { sfx("click", 0.5); }
+  // Фоновая музыка: треки идут друг за другом в случайном порядке, по кругу, без повтора подряд
+  var TRACKS = ["audio/wilted.mp3", "audio/subwoofer-lullaby.mp3", "audio/moog-city.mp3", "audio/haggstrom.mp3"], queue = [], lastTrack = "";
+  function nextTrack() {
+    if (!queue.length) {
+      queue = TRACKS.slice();
+      for (var i = queue.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = queue[i]; queue[i] = queue[j]; queue[j] = t; }
+      if (queue[0] === lastTrack && queue.length > 1) queue.push(queue.shift());
+    }
+    lastTrack = queue.shift(); return lastTrack;
+  }
   function music(on) {
     if (on && !SND.audio) {
-      SND.audio = new Audio("audio/music.mp3"); SND.audio.loop = true; SND.audio.volume = 0.25; SND.audio.preload = "auto";
+      SND.audio = new Audio(nextTrack()); SND.audio.volume = 0.3; SND.audio.preload = "auto";
+      SND.audio.addEventListener("ended", function () { SND.audio.src = nextTrack(); if (SND.music && !document.hidden) music(true); });
+      SND.audio.addEventListener("error", function () { setTimeout(function () { SND.audio.src = nextTrack(); if (SND.music) music(true); }, 1500); });
     }
     if (!SND.audio) return;
     if (on) { var pr = SND.audio.play(); if (pr && pr.catch) pr.catch(function () {}); } else SND.audio.pause();

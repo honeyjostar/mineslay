@@ -35,14 +35,14 @@ findstr /r /c:"^SMTP_HOST=..*" .env >nul || (
 )
 
 rem --- туннель Cloudflare: скачиваем один раз с официального GitHub Cloudflare ---
-if not exist cloudflared.exe (
+if not exist "%~dp0cloudflared.exe" (
   echo Скачиваю cloudflared ^(туннель Cloudflare, ~60 МБ^)...
-  curl -L --fail -o cloudflared.exe https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe || (echo Не получилось скачать cloudflared. Проверь интернет. & del cloudflared.exe 2>nul & pause & exit /b)
+  curl -L --fail -o "%~dp0cloudflared.exe" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe || (echo Не получилось скачать cloudflared. Проверь интернет. & del "%~dp0cloudflared.exe" 2>nul & pause & exit /b)
 )
 
 rem --- если постоянный туннель mineslay.pro уже настроен (setup-tunnel.bat) — работаем на нём ---
 set NAMED=0
-if exist "%USERPROFILE%\.cloudflared\cert.pem" cloudflared.exe tunnel list --name mineslay 2>nul | findstr /i /c:" mineslay " >nul && set NAMED=1
+if exist "%USERPROFILE%\.cloudflared\cert.pem" "%~dp0cloudflared.exe" tunnel list --name mineslay 2>nul | findstr /i /c:" mineslay " >nul && set NAMED=1
 if "%NAMED%"=="1" set PUBLIC_URL=https://mineslay.pro
 
 start "MineSlay — сервер (не закрывай)" cmd /k npm start
@@ -54,7 +54,7 @@ if "%NAMED%"=="1" (
   echo  Не закрывай оба окна.
   echo ================================================================
   echo.
-  cloudflared.exe tunnel --no-autoupdate run --url http://localhost:3000 mineslay
+  "%~dp0cloudflared.exe" tunnel --no-autoupdate run --url http://localhost:3000 mineslay
   pause
   exit /b
 )
@@ -66,5 +66,5 @@ echo  Это адрес сайта — кидай её людям. Не закр
 echo  При следующем запуске ссылка будет другой.
 echo ================================================================
 echo.
-cloudflared.exe tunnel --no-autoupdate --url http://localhost:3000
+"%~dp0cloudflared.exe" tunnel --no-autoupdate --url http://localhost:3000
 pause

@@ -54,7 +54,7 @@ if "%NAMED%"=="1" (
   echo  Не закрывай оба окна.
   echo ================================================================
   echo.
-  "%~dp0cloudflared.exe" tunnel --no-autoupdate run --url http://localhost:3000 mineslay
+  "%~dp0cloudflared.exe" tunnel --no-autoupdate --protocol http2 run --url http://localhost:3000 mineslay
   pause
   exit /b
 )

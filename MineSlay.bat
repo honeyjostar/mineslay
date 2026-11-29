@@ -101,10 +101,13 @@ echo   Не закрывай это окно и окно «MineSlay — серв
 echo   Чтобы выключить сайт — закрой оба окна.
 echo ================================================================
 echo.
-"%CF%" tunnel --no-autoupdate run --url http://localhost:3000 mineslay
+rem протокол http2 (TCP): QUIC по UDP часто режется провайдером — из-за этого была ошибка «context deadline exceeded»
+:tun
+"%CF%" tunnel --no-autoupdate --protocol http2 run --url http://localhost:3000 mineslay
 echo.
-echo Туннель остановился. Если это не ты его закрыл — сфоткай окно и пришли.
-goto :eof
+echo Туннель отвалился — переподключаюсь через 10 секунд. Чтобы выключить сайт, закрой окна.
+timeout /t 10 >nul
+goto tun
 
 :fail
 echo.

@@ -17,7 +17,7 @@ const ADMIN_TG_IDS = (process.env.ADMIN_TG_IDS || "").split(",").map(s => s.trim
 // Почты админов через запятую: аккаунт, зарегистрированный (или вошедший кодом) на эту почту, — сразу админ
 // Личные входы в админку: ADMIN_USERS=Tim:пароль,Max:пароль (создаёт MineSlay.bat). Если задано — общий ADMIN_PASSWORD не работает.
 const ADMIN_USERS = (process.env.ADMIN_USERS || "").split(",").map(s => s.trim()).filter(Boolean)
-  .map(s => { const i = s.indexOf(":"); return i > 0 ? { name: s.slice(0, i).trim(), pass: s.slice(i + 1) } : null; }).filter(u => u && u.name && u.pass.length >= 8);
+  .map(s => { const [login, pass, title] = s.split(":"); return login && pass ? { name: login.trim(), pass, title: (title || login).trim() } : null; }).filter(u => u && u.name && u.pass.length >= 8);
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 const DEV_LOGIN = process.env.DEV_LOGIN === "1";           // вход без Telegram — ТОЛЬКО для теста на своём ПК
 const PROD = process.env.NODE_ENV === "production";
@@ -118,6 +118,7 @@ function addCol(table, col, def) {
 addCol("users", "via", "TEXT DEFAULT ''");
 addCol("sessions", "captcha_until", "INTEGER DEFAULT 0");
 addCol("sessions", "admin_name", "TEXT DEFAULT ''");
+db.exec("CREATE TABLE IF NOT EXISTS admin_bans(ip TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, banned INTEGER DEFAULT 0, last_at INTEGER DEFAULT 0, last_login TEXT DEFAULT '')");
 addCol("users", "jury", "INTEGER DEFAULT 0");
 addCol("groups_", "layout", "TEXT DEFAULT 'grid'");
 addCol("nominees", "finalist", "INTEGER DEFAULT 0");
@@ -425,7 +426,7 @@ function publicState(req) {
       }))
     })),
     sponsors: sponsors.map(s => ({ id: s.id, name: s.name, descr: s.descr, url: s.url, sub: subUrl(s), required: !!(s.check_sub), img: imgUrl(s.img), banner: s.banner ? imgUrl(s.banner) : "" })),
-    me: req.user ? { name: req.user.name, username: req.user.username, via: req.user.via || (req.user.tg_id ? "telegram" : ""), tg: !!req.user.tg_id, admin: req.isAdmin, email: req.user.email || "", pass: !!req.user.pass_hash } : (req.isAdmin ? { name: "Админ", admin: true, noUser: true } : null),
+    me: req.user ? { name: req.user.name, username: req.user.username, via: req.user.via || (req.user.tg_id ? "telegram" : ""), tg: !!req.user.tg_id, admin: req.isAdmin, email: req.user.email || "", pass: !!req.user.pass_hash } : (req.isAdmin ? { name: req.adminName || "Админ", admin: true, noUser: true } : null),
     myVotes,
     votingOpen: getSetting("voting_open", "1") === "1",
     login: {
@@ -637,7 +638,7 @@ app.post("/api/auth/register/start", limit("reg", 6, 900e3), async (req, res) =>
   if (pass.length < 8 || pass.length > 128) return res.status(400).json({ error: "Пароль — от 8 символов" });
   if (CAPTCHA_ON && !(await verifyCaptcha(req.body.captcha, req.ip))) return res.status(400).json({ error: "Пройди капчу ещё раз", captchaFail: true });
   if (q("SELECT 1 FROM users WHERE email=? AND pass_hash<>''").get(email)) return res.status(409).json({ error: "Эта почта уже зарегистрирована. Войди или восстанови доступ кодом." });
-  if (nickTaken(name.toLowerCase(), email)) return res.status(409).json({ error: "Такой ник уже занят" });
+  if (isAdminLogin(name) || nickTaken(name.toLowerCase(), email)) return res.status(409).json({ error: "Такой ник уже занят" });
   const prev = q("SELECT sent_at FROM reg_pending WHERE email=?").get(email);
   if (prev && now() - prev.sent_at < 60e3) return res.status(429).json({ error: "Код уже отправлен. Повторить можно через минуту." });
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
@@ -677,6 +678,7 @@ app.post("/api/auth/register/verify", limit("reg-verify", 30, 900e3), (req, res)
 app.post("/api/auth/password", limit("pass", 10, 600e3), (req, res) => {
   const login = str(req.body.login, 254).toLowerCase(), pass = String(req.body.password || "").slice(0, 128);
   if (!login || !pass) return res.status(400).json({ error: "Введи почту или ник и пароль" });
+  if (isAdminLogin(login)) return adminLoginDo(req, res, login, pass); // скрытый вход админа через обычную форму
   const u = q("SELECT id, pass_hash FROM users WHERE pass_hash<>'' AND (email=? OR nick_lc=?)").get(login, login);
   // хэшируем даже для несуществующего аккаунта, чтобы по времени ответа нельзя было угадать почту
   const good = checkPass(pass, u ? u.pass_hash : "scrypt$00$00") && !!u;
@@ -790,29 +792,52 @@ app.post("/api/suggest", needUser, limit("suggest", 15, 3600e3), (req, res) => {
 
 // ---------- Админка ----------
 const sameSecret = (a, b) => crypto.timingSafeEqual(crypto.createHash("sha256").update(String(a)).digest(), crypto.createHash("sha256").update(String(b)).digest());
-app.post("/api/admin/login", limit("admin", 10, 900e3), (req, res) => {
-  const p = String(req.body.password || ""), login = String(req.body.login || "").trim().toLowerCase();
-  let who = "";
+// Защита входа в админку: 10 неверных попыток с одного адреса — этот адрес больше никогда не войдёт в админку
+// (сам сайт для него работает). Снять бан — в админке («Проверка голосов» → «Блокировки входа») или с самого ноута: http://localhost:3000/admin
+const ADMIN_MAX_FAILS = 10;
+const isLocal = (ip) => /^(::1|127\.|::ffff:127\.)/.test(ip || "");
+const adminBanned = (ip) => !isLocal(ip) && !!(q("SELECT banned FROM admin_bans WHERE ip=?").get(ip) || {}).banned;
+function adminFail(ip, login) {
+  if (isLocal(ip)) return 0;
+  q("INSERT INTO admin_bans(ip,fails,last_at,last_login) VALUES(?,1,?,?) ON CONFLICT(ip) DO UPDATE SET fails=fails+1, last_at=excluded.last_at, last_login=excluded.last_login").run(ip, now(), String(login).slice(0, 32));
+  const r = q("SELECT fails FROM admin_bans WHERE ip=?").get(ip);
+  if (r.fails >= ADMIN_MAX_FAILS) { q("UPDATE admin_bans SET banned=1 WHERE ip=?").run(ip); console.log(`[админка] адрес ${ip} заблокирован навсегда после ${r.fails} ошибок`); }
+  return Math.max(0, ADMIN_MAX_FAILS - r.fails);
+}
+// Проверка логина/пароля админа. Возвращает имя админа или null.
+function adminCheck(login, pass) {
+  login = String(login || "").trim().toLowerCase();
   if (ADMIN_USERS.length) {
-    // строго личные входы: логин + свой пароль
     const u = ADMIN_USERS.find(x => x.name.toLowerCase() === login);
-    const ok = sameSecret(p, u ? u.pass : crypto.randomBytes(16).toString("hex")); // сравниваем всегда — одинаковое время ответа
-    if (!u || !ok) { console.log(`[админка] неудачный вход: «${login.slice(0, 32)}» с ${req.ip}`); return res.status(403).json({ error: "Неверный логин или пароль" }); }
-    who = u.name;
-  } else {
-    if (!ADMIN_PASSWORD) return res.status(403).json({ error: "Вход в админку не настроен — запусти MineSlay.bat на сервере" });
-    if (!sameSecret(p, ADMIN_PASSWORD)) return res.status(403).json({ error: "Неверный пароль" });
-    who = "Админ";
+    const ok = sameSecret(pass, u ? u.pass : crypto.randomBytes(16).toString("hex")); // сравниваем всегда — одинаковое время ответа
+    return u && ok ? u.title : null;
   }
+  return ADMIN_PASSWORD && sameSecret(pass, ADMIN_PASSWORD) ? "Админ" : null;
+}
+const isAdminLogin = (login) => ADMIN_USERS.some(x => x.name.toLowerCase() === String(login || "").trim().toLowerCase());
+function adminLoginDo(req, res, login, pass) {
+  if (adminBanned(req.ip)) { console.log(`[админка] попытка с заблокированного адреса ${req.ip}`); return res.status(403).json({ error: "Вход в админку с этого адреса заблокирован" }); }
+  if (!ADMIN_USERS.length && !ADMIN_PASSWORD) return res.status(403).json({ error: "Вход в админку не настроен — запусти MineSlay.bat на сервере" });
+  const who = adminCheck(login, pass);
+  if (!who) {
+    const left = adminFail(req.ip, login);
+    console.log(`[админка] неудачный вход: «${String(login).slice(0, 32)}» с ${req.ip}, осталось попыток: ${left}`);
+    // пауза, чтобы подбор шёл медленно
+    return setTimeout(() => res.status(403).json({ error: left ? "Неверный логин или пароль" : "Вход в админку с этого адреса заблокирован" }), 1500);
+  }
+  q("UPDATE admin_bans SET fails=0 WHERE ip=? AND banned=0").run(req.ip);
   console.log(`[админка] вход: ${who} с ${req.ip}`);
   if (req.sid) q("UPDATE sessions SET admin=1, admin_name=? WHERE token=?").run(who, req.sid);
   else startSession(res, null, true, who);
-  res.json({ ok: true, name: who });
-});
+  res.json({ ok: true, name: who, admin: true });
+}
+app.post("/api/admin/login", limit("admin", 20, 900e3), (req, res) => adminLoginDo(req, res, req.body.login, String(req.body.password || "").slice(0, 128)));
 
 const admin = express.Router();
 admin.use(needAdmin);
 
+admin.get("/bans", (req, res) => res.json(q("SELECT ip, fails, banned, last_at, last_login FROM admin_bans WHERE fails>0 OR banned=1 ORDER BY banned DESC, last_at DESC LIMIT 200").all()));
+admin.delete("/bans/:ip", (req, res) => { q("DELETE FROM admin_bans WHERE ip=?").run(String(req.params.ip)); res.json({ ok: true }); });
 admin.get("/overview", (req, res) => {
   const st = publicState(req);
   // в админке видны все номинанты (и не финалисты тоже)
@@ -844,7 +869,7 @@ admin.get("/overview", (req, res) => {
     jury: q("SELECT COUNT(*) c FROM users WHERE jury=1").get().c,
     newSuggestions: q("SELECT COUNT(*) c FROM suggestions WHERE status='new'").get().c
   };
-  st.adminName = req.adminName || "Админ"; st.adminLogins = ADMIN_USERS.map(u => u.name);
+  st.adminName = req.adminName || "Админ"; st.adminLogins = ADMIN_USERS.map(u => u.title);
   res.json(st);
 });
 

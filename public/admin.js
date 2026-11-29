@@ -32,7 +32,7 @@
   // ---------- вход ----------
   function loginView() {
     app.innerHTML = '<form class="card px form login" id="lf"><h1 style="font:400 20px var(--px2);margin:0 0 12px">Вход в админку</h1>' +
-      '<label for="lg">Логин</label><input id="lg" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Tim или Max" autofocus required>' +
+      '<label for="lg">Логин</label><input id="lg" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="логин админа" autofocus required>' +
       '<label for="pw" style="margin-top:10px">Пароль</label><input id="pw" type="password" autocomplete="current-password" required>' +
       '<button class="btn btn-main" type="submit" style="margin-top:16px;width:100%">Войти</button>' +
       '<p class="note" style="margin-top:14px">Вход только для админов. Логины и пароли — на ноуте-сервере в файле «MineSlay — пароли админки.txt» на рабочем столе.</p></form>';
@@ -179,11 +179,26 @@
       'Заблокированный аккаунт не может голосовать, а его голоса перестают считаться в итогах (не удаляются — блок можно снять).</p>' +
       '<div class="row" style="align-items:center"><span class="lbl">Показывать, если с одного адреса от</span><select id="fMin" style="width:auto!important;flex:none">' + [2, 3, 5, 10].map(function (n) { return "<option" + (n === fraudMin ? " selected" : "") + ">" + n + "</option>"; }).join("") + '</select><span class="lbl">аккаунтов</span></div></div>' +
       '<div id="fList"><p class="muted">Загрузка…</p></div>' +
+      '<div class="box"><div class="sub-h" style="margin-top:0">Блокировки входа в админку</div><p class="muted">После 10 неверных паролей адрес навсегда теряет доступ к админке (сайт для него работает). Если заблокировали вас самих — снимите блок здесь с другого адреса или зайдите на самом ноуте по адресу http://localhost:3000/admin.</p><div id="banList"></div></div>' +
       '<div class="box"><div class="sub-h" style="margin-top:0">Резервные копии базы</div><p class="muted">Делаются сами раз в сутки, хранятся 14 последних (папка data/backups на сервере). В копии — все голоса и аккаунты; храни её как пароль.</p>' +
       '<div class="row"><button class="btn btn-main btn-sm" type="button" id="bkNow">Сделать копию сейчас</button></div><div id="bkList" style="margin-top:10px"></div></div>';
     $("#fMin").onchange = function () { fraudMin = Number(this.value); loadFraud(); };
     $("#bkNow").onclick = function () { api("POST", "/api/admin/backup", {}).then(function (r) { toast(r.ok ? "Копия сохранена" : (r.data.error || "Ошибка"), !r.ok); loadBk(); }); };
-    loadFraud(); loadBk();
+    loadFraud(); loadBk(); loadBans();
+  }
+  function loadBans() {
+    api("GET", "/api/admin/bans").then(function (r) {
+      var l = r.data || [];
+      $("#banList").innerHTML = !l.length ? '<p class="muted" style="margin:0">Неудачных попыток входа нет.</p>' :
+        '<div class="scroll"><table><thead><tr><th>Адрес</th><th>Ошибок</th><th>Последний логин</th><th>Когда</th><th></th></tr></thead><tbody>' +
+        l.map(function (b) {
+          return "<tr><td><b>" + esc(b.ip) + "</b>" + (b.banned ? ' <span class="chip" style="background:#7a1f1f">заблокирован</span>' : "") + "</td><td>" + b.fails + "</td><td>" + esc(b.last_login || "—") +
+            "</td><td><small>" + (b.last_at ? new Date(b.last_at).toLocaleString("ru-RU") : "") + '</small></td><td><button class="btn btn-sm" type="button" data-unban="' + esc(b.ip) + '">Снять</button></td></tr>';
+        }).join("") + "</tbody></table></div>";
+      $$("[data-unban]", $("#banList")).forEach(function (bt) {
+        bt.onclick = function () { api("DELETE", "/api/admin/bans/" + encodeURIComponent(bt.getAttribute("data-unban"))).then(function () { toast("Блок снят"); loadBans(); }); };
+      });
+    });
   }
   function loadFraud() {
     api("GET", "/api/admin/fraud?min=" + fraudMin).then(function (r) {

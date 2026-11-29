@@ -668,3 +668,13 @@ button.who:hover b{color:var(--gold,#ffd34d)}
 .top.has-tk~main .hero{padding-top:146px}
 html:has(.top.has-tk){scroll-padding-top:112px}
 @media (max-width:860px){.top.has-tk~main .hero{padding-top:132px}}
+
+/* видеофон главного экрана: лес с солнечными лучами (зациклен без шва) */
+.bgv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:45% 60%;pointer-events:none}
+.bgv-shade{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse 70% 60% at 50% 45%,rgba(8,12,10,.38),rgba(8,12,10,.62) 100%),
+             linear-gradient(rgba(8,12,10,.55) 0%,rgba(8,12,10,0) 22%,rgba(8,12,10,0) 70%,var(--bg) 100%)}
+.hero .beams,.hero .land .l1,.hero .land .l2{display:none}
+@media (max-width:760px){.bgv{object-position:40% 60%}.bgv-shade{background:linear-gradient(rgba(8,12,10,.6) 0%,rgba(8,12,10,.42) 30%,rgba(8,12,10,.5) 70%,var(--bg) 100%)}}
+@media (prefers-reduced-motion:reduce){.bgv{display:none}.hero{background:url(/video/forest.webp) 45% 60%/cover}}
+.hero .snow.on{opacity:.75;filter:contrast(1.7) brightness(.8)}

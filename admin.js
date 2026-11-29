@@ -78,6 +78,7 @@
 
   function mini(x) {
     var f = x.img ? { img: x.img, imgType: x.imgType } : D.defaultFig;
+    if (f.imgType === "logo") return '<img class="mini logo" src="' + esc(f.img) + '" alt="">';
     if (f.imgType !== "skin") return '<img class="mini portrait" src="' + esc(f.img) + '" alt="">';
     return '<canvas class="mini" data-skin="' + esc(f.img) + '"></canvas>';
   }

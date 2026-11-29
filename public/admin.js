@@ -32,9 +32,9 @@
   // ---------- вход ----------
   function loginView() {
     app.innerHTML = '<form class="card px form login" id="lf"><h1 style="font:400 20px var(--px2);margin:0 0 12px">Вход в админку</h1>' +
-      '<label for="pw">Пароль (ADMIN_PASSWORD из .env)</label><input id="pw" type="password" autocomplete="current-password" autofocus required>' +
+      '<label for="pw">Пароль админки</label><input id="pw" type="password" autocomplete="current-password" autofocus required>' +
       '<button class="btn btn-main" type="submit" style="margin-top:16px;width:100%">Войти</button>' +
-      '<p class="note" style="margin-top:14px">Или зарегистрируйся на сайте с почтой из ADMIN_EMAILS — тогда админка откроется сама, без пароля.</p></form>';
+      '<p class="note" style="margin-top:14px">Пароль лежит на ноуте-сервере в файле «MineSlay — пароль админки.txt» на рабочем столе. Или зарегистрируйся на сайте с почтой админа — тогда админка откроется сама, без пароля.</p></form>';
     $("#lf").addEventListener("submit", function (e) {
       e.preventDefault();
       api("POST", "/api/admin/login", { password: $("#pw").value }).then(function (r) {

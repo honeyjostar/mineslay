@@ -382,7 +382,7 @@
     var mine = S.myVotes[n.id];
     var tiles = n.nominees.map(function (x) {
       return '<div class="tile-w"><button class="tile" type="button" data-nee="' + x.id + '"' + (x.id === mine ? ' aria-current="true"' : "") + ">" +
-        figure(x, 4, "full") + "<b>" + esc(x.name) + "</b>" + (x.mc && x.mc !== x.name ? "<small>" + esc(x.mc) + "</small>" : "") +
+        '<span class="tile-fig">' + figure(x, 4, "full") + "</span><b>" + esc(x.name) + "</b>" + "<small>" + (x.mc && x.mc !== x.name ? esc(x.mc) : "&nbsp;") + "</small>" +
         '<span class="pick-btn">' + (x.id === mine ? "Твой выбор" : "Выбрать") + "</span></button>" +
         (x.yt ? '<a class="yt" href="' + esc(x.yt) + '" target="_blank" rel="noopener">▶ YouTube</a>' : "") + "</div>";
     }).join("");

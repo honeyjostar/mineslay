@@ -369,11 +369,12 @@
 
   // Возврат с VK/Яндекса/Google/Twitch: показать результат и продолжить начатое
   function afterRedirect() {
-    var m = /[?&]login=(ok|error|off)/.exec(location.search);
+    var m = /[?&]login=(ok|error|off|consent)/.exec(location.search);
     if (!m) return;
     history.replaceState(null, "", location.pathname + location.hash);
     if (m[1] === "ok" && loggedIn()) { var hadPending = false; try { hadPending = !!sessionStorage.getItem("ms-pending"); } catch (e) {} if (hadPending) { toast("Ты вошёл!"); runPending(); } else welcome(false); }
     else if (m[1] === "error") toast("Не удалось войти. Попробуй ещё раз.", true);
+    else if (m[1] === "consent") { openLogin(); toast("Отметь согласие на обработку персональных данных", true); }
     else toast("Этот способ входа пока не настроен", true);
   }
   function setPending(p) { try { sessionStorage.setItem("ms-pending", JSON.stringify(p)); } catch (e) {} }
@@ -569,7 +570,10 @@
       return L.dev ? '<button class="btn ' + cls + '" type="button" data-test="' + p + '">' + ic + label + "</button>" : "";
     };
     var soc = social("vk", "btn-vk", ICON.vk, "Войти через VK ID") + social("google", "btn-google", IC_G, "Войти через Google");
-    var h = H2("Вход и регистрация") + (soc ? '<div class="logins">' + soc + '</div><p class="or"><span>или по почте</span></p>' : "");
+    var pdSaved = false; try { pdSaved = localStorage.getItem("ms-pd") === "1"; } catch (e) {}
+    var h = H2("Вход и регистрация") +
+      '<label class="check pd-ok"><input type="checkbox" id="pdOk"' + (pdSaved ? " checked" : "") + '> <span>Я даю <a href="/consent" target="_blank" rel="noopener">согласие на обработку персональных данных</a> и ознакомлен(а) с <a href="/privacy" target="_blank" rel="noopener">политикой</a></span></label>' +
+      (soc ? '<div class="logins">' + soc + '</div><p class="or"><span>или по почте</span></p>' : "");
     if (!onlyTg) {
       h += '<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="in" aria-selected="true">Вход</button>' +
         '<button type="button" role="tab" data-tab="reg" aria-selected="false">Регистрация</button></div>' +
@@ -646,8 +650,9 @@
         if (p.length < 8) return toast("Пароль — от 8 символов", true);
         if (p !== $("#regPass2").value) return toast("Пароли не совпадают", true);
         if (S.captcha && !regCap) return toast("Пройди капчу", true);
+        if (!pdOk()) return;
         var b = $("#regStep1 button"); b.disabled = true; b.textContent = "Отправляем код…";
-        api("POST", "/api/auth/register/start", { name: n, email: m, password: p, captcha: regCap }).then(function (r) {
+        api("POST", "/api/auth/register/start", { name: n, email: m, password: p, captcha: regCap, consent: true }).then(function (r) {
           b.disabled = false; b.textContent = "Создать аккаунт";
           if (!r.ok) {
             toast(r.data.error || "Не получилось", true);
@@ -684,7 +689,14 @@
       var box = $("#tgbox"); box.innerHTML = ""; box.appendChild(sc);
     }
     // VK/Яндекс/Google/Twitch уводят на свой сайт — запоминаем, что человек хотел сделать
-    $$("[data-oauth]", mBody).forEach(function (a) { a.addEventListener("click", function () { if (pending) setPending(pending); }); });
+    var pdOk = function () { var c = $("#pdOk"); if (c && c.checked) { try { localStorage.setItem("ms-pd", "1"); } catch (e) {} return true; } toast("Отметь согласие на обработку персональных данных", true); if (c) c.focus(); return false; };
+    $$("[data-oauth]", mBody).forEach(function (a) {
+      a.addEventListener("click", function (e) {
+        if (!pdOk()) return e.preventDefault();
+        if (a.href.indexOf("pd=1") < 0) a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + "pd=1";
+        if (pending) setPending(pending);
+      });
+    });
     $$("[data-test]", mBody).forEach(function (b) {
       b.addEventListener("click", function () { api("POST", "/api/auth/dev", { via: b.getAttribute("data-test") }).then(done); });
     });

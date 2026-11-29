@@ -118,6 +118,7 @@ function addCol(table, col, def) {
 addCol("users", "via", "TEXT DEFAULT ''");
 addCol("sessions", "captcha_until", "INTEGER DEFAULT 0");
 addCol("sessions", "admin_name", "TEXT DEFAULT ''");
+addCol("users", "consent_at", "INTEGER DEFAULT 0"); // когда дано согласие на обработку ПД
 db.exec("CREATE TABLE IF NOT EXISTS admin_bans(ip TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, banned INTEGER DEFAULT 0, last_at INTEGER DEFAULT 0, last_login TEXT DEFAULT '')");
 addCol("users", "jury", "INTEGER DEFAULT 0");
 addCol("groups_", "layout", "TEXT DEFAULT 'grid'");
@@ -509,7 +510,7 @@ function loginIdentity(provider, pid, name, username) {
     return idn.user_id;
   }
   return tx(() => {
-    const uid = Number(q("INSERT INTO users(name,username,via,created_at) VALUES(?,?,?,?)").run(str(name, 64) || "Игрок", str(username, 64), provider, now()).lastInsertRowid);
+    const uid = Number(q("INSERT INTO users(name,username,via,created_at,consent_at) VALUES(?,?,?,?,?)").run(str(name, 64) || "Игрок", str(username, 64), provider, now(), now()).lastInsertRowid);
     q("INSERT INTO identities(provider,pid,user_id) VALUES(?,?,?)").run(provider, pid, uid);
     return uid;
   });
@@ -518,6 +519,7 @@ function loginIdentity(provider, pid, name, username) {
 app.get("/auth/:provider", limit("oauth", 30, 600e3), (req, res) => {
   const p = req.params.provider;
   if (!oauthOn(p)) return res.redirect("/?login=off");
+  if (req.query.pd !== "1") return res.redirect("/?login=consent"); // без согласия на обработку ПД не пускаем
   const cfg = OAUTH[p], state = crypto.randomBytes(16).toString("hex");
   const verifier = cfg.pkce ? crypto.randomBytes(32).toString("base64url") : "";
   res.append("Set-Cookie", `os_state=${state}.${p}.${verifier}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${PROD ? "; Secure" : ""}`);
@@ -647,6 +649,7 @@ app.post("/api/auth/register/start", limit("reg", 6, 900e3), async (req, res) =>
   if (!NICK_RE.test(name)) return res.status(400).json({ error: "Ник: 3–24 символа, буквы, цифры и _" });
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Проверь адрес почты" });
   if (pass.length < 8 || pass.length > 128) return res.status(400).json({ error: "Пароль — от 8 символов" });
+  if (req.body.consent !== true) return res.status(400).json({ error: "Нужно согласие на обработку персональных данных" });
   if (CAPTCHA_ON && !(await verifyCaptcha(req.body.captcha, req.ip))) return res.status(400).json({ error: "Пройди капчу ещё раз", captchaFail: true });
   if (q("SELECT 1 FROM users WHERE email=? AND pass_hash<>''").get(email)) return res.status(409).json({ error: "Эта почта уже зарегистрирована. Войди или восстанови доступ кодом." });
   if (isAdminLogin(name) || nickTaken(name.toLowerCase(), email)) return res.status(409).json({ error: "Такой ник уже занят" });
@@ -679,7 +682,7 @@ app.post("/api/auth/register/verify", limit("reg-verify", 30, 900e3), (req, res)
   q("DELETE FROM reg_pending WHERE email=?").run(email);
   // если человек уже входил по коду на эту почту — дописываем пароль в тот же аккаунт
   const uid = loginIdentity("email", email, r.name, "");
-  q("UPDATE users SET name=?, email=?, nick_lc=?, pass_hash=? WHERE id=?").run(r.name, email, r.name.toLowerCase(), r.pass_hash, uid);
+  q("UPDATE users SET name=?, email=?, nick_lc=?, pass_hash=?, consent_at=CASE WHEN consent_at=0 THEN ? ELSE consent_at END WHERE id=?").run(r.name, email, r.name.toLowerCase(), r.pass_hash, now(), uid);
   startSession(res, uid, false);
   if (CAPTCHA_ON) q("UPDATE sessions SET captcha_until=? WHERE user_id=? AND captcha_until=0").run(now() + 12 * 3600e3, uid);
   res.json({ ok: true });

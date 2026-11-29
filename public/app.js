@@ -128,6 +128,18 @@
     renderTicker();
   }
 
+  // Подземелье под главным экраном: начинается сразу после видео; мерцание руд работает, только когда слой на экране
+  (function () {
+    var st = $("#strata"), hero = $(".hero");
+    if (!st || !hero) return;
+    function place() { st.style.top = hero.offsetHeight + "px"; }
+    place(); window.addEventListener("resize", place); window.addEventListener("load", place);
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle("live", e.isIntersecting); }); }, { rootMargin: "200px 0px" });
+      $$(".band", st).forEach(function (b) { io.observe(b); });
+    } else $$(".band", st).forEach(function (b) { b.classList.add("live"); });
+  })();
+
   // Бегущая строка под шапкой: баннеры партнёров плывут справа налево по кругу (наведение — пауза)
   function renderTicker() {
     var list = S.sponsors.filter(function (s) { return s.banner; }), tk = $("#ticker"), tr = $("#tkTrack");

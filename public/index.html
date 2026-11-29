@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap">
 <link rel="preload" href="/fonts/Monocraft-Black.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=5c4cd452">
+<link rel="stylesheet" href="/style.css?v=0a60d331">
 </head>
 <body>
 <a class="skip" href="#noms">К номинациям</a>
@@ -92,6 +92,12 @@
   <div id="closed" class="closed" hidden>Голосование закрыто. Итоги — скоро!</div>
   <div id="final" class="final-bar" hidden>Финал! В каждой номинации осталось двое — голосуй заново.</div>
 
+  <!-- подземелье: камень → руды → глубинный сланец (фон под всеми разделами ниже главного экрана) -->
+  <div class="strata" id="strata" aria-hidden="true">
+    <div class="band b-stone"><i class="og g-iron"></i></div>
+    <div class="band b-ores"><i class="og g-gold"></i><i class="og g-red"></i><i class="og g-blue"></i><i class="os s-gold"></i><i class="os s-red"></i><i class="os s-blue"></i></div>
+    <div class="band b-deep"><i class="og g-lava"></i><i class="og g-dia"></i><i class="os s-dia"></i></div>
+  </div>
   <section class="sec" id="about">
     <div class="wrap">
       <div class="sec-head">
@@ -197,6 +203,8 @@
     <p class="small">MineSlay — неофициальная премия сообщества. Не связана с Mojang Studios и Microsoft. Minecraft — товарный знак Mojang Synergies AB. Шрифт Monocraft — OFL 1.1.</p>
   </div>
 </footer>
+<!-- самое дно: бедрок, а под ним — перевёрнутый Незер (пасхалка) -->
+<div class="abyss" aria-hidden="true"><div class="bedrock"></div><img class="nether" src="/bg/nether.webp" alt="" loading="lazy" decoding="async"></div>
 
 
 <div class="modal" id="modal" hidden>
@@ -211,6 +219,6 @@
 
 <script src="/icons.js?v=98635c16"></script>
 <script src="/skin.js?v=c0aa4b58"></script>
-<script src="/app.js?v=ca826e3c"></script>
+<script src="/app.js?v=ad6e46b4"></script>
 </body>
 </html>

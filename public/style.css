@@ -678,3 +678,6 @@ html:has(.top.has-tk){scroll-padding-top:112px}
 @media (max-width:760px){.bgv{object-position:40% 60%}.bgv-shade{background:linear-gradient(rgba(8,12,10,.6) 0%,rgba(8,12,10,.42) 30%,rgba(8,12,10,.5) 70%,var(--bg) 100%)}}
 @media (prefers-reduced-motion:reduce){.bgv{display:none}.hero{background:url(/video/forest.webp) 45% 60%/cover}}
 .hero .snow.on{opacity:.75;filter:contrast(1.7) brightness(.8)}
+/* логотипы серверов вместо фигурки */
+.fig.logo{object-fit:cover;border-radius:16%;box-shadow:0 0 0 2px var(--line),5px 5px 0 rgba(0,0,0,.35);background:#111;align-self:center;margin-bottom:8%}
+.tile img.logo{width:96px;height:96px;object-fit:cover;border-radius:16%}

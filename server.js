@@ -161,7 +161,7 @@ if (!q("SELECT COUNT(*) c FROM groups_").get().c) {
         n.nominees.forEach((name, i) => {
           const p = seed.people[name] || {};
           q("INSERT INTO nominees(nomination_id,name,mc,yt,img,img_type,sort) VALUES(?,?,?,?,?,?,?)")
-            .run(nid, name, p.mc || "", p.yt || "", p.img || "", p.img ? "portrait" : "", i);
+            .run(nid, name, p.mc || "", p.yt || "", p.img || "", p.img ? (p.type || "portrait") : "", i);
         });
       });
     });
@@ -188,6 +188,18 @@ setSetting("require_tg", "0");
 
 // дата церемонии: 17 декабря 2026, 17:17:17 МСК (один раз для уже созданной базы; дальше меняется в админке)
 // разово: Kadro ведёт на страницу релизов GitHub, Чайхана — в Discord
+// разово (people_v2): рендеры скинов и ники номинантов, логотипы серверов — по имени во всех номинациях.
+// Картинки, загруженные вручную в админке (/uploads), не трогаем.
+if (getSetting("people_v2", "") !== "1") {
+  const seed = require("./seed");
+  tx(() => {
+    for (const [name, p] of Object.entries(seed.people)) {
+      if (p.img) q("UPDATE nominees SET img=?, img_type=? WHERE name=? AND (img='' OR img LIKE '/people/%' OR img LIKE '/servers/%' OR img LIKE '/sponsors/%')").run(p.img, p.type || "portrait", name);
+      if (p.mc) q("UPDATE nominees SET mc=? WHERE name=? AND mc=''").run(p.mc, name);
+    }
+  });
+  setSetting("people_v2", "1");
+}
 // разово: ссылка Spotlight
 if (getSetting("links_v2", "") !== "1") {
   q("UPDATE sponsors SET url=? WHERE name='Spotlight' AND (url='' OR url='https://t.me/')").run("https://t.me/spotlight_smp");

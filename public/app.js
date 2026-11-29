@@ -68,6 +68,8 @@
   function figOf(n) { return n && n.img ? { img: n.img, imgType: n.imgType } : S.defaultFig; }
   function figure(n, scale, mode, flip) {
     var f = figOf(n), h = (mode === "bust" ? 16 : 32) * scale, tr = flip ? ";transform:scaleX(-1)" : "";
+    // логотип сервера — квадратная картинка поменьше, без отражения
+    if (f.imgType === "logo") return '<img class="fig logo" src="' + esc(f.img) + '" alt="" loading="lazy" draggable="false" style="height:' + Math.round(h * 0.62) + 'px;width:' + Math.round(h * 0.62) + 'px">';
     if (f.imgType !== "skin") return '<img class="fig portrait" src="' + esc(f.img) + '" alt="" loading="lazy" draggable="false" style="height:' + h + "px" + tr + '">';
     return '<canvas class="fig" data-skin="' + esc(f.img) + '" data-scale="' + scale + '" data-mode="' + (mode || "full") +
       '" style="width:' + 16 * scale + "px;height:" + h + "px" + tr + '"></canvas>';

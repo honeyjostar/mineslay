@@ -732,3 +732,9 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 .abyss{position:relative;z-index:1;line-height:0;background:#0b0b0b}
 .abyss .bedrock{height:120px;background:url(/bg/bedrock.webp) 0 0/auto 120px repeat-x}
 .abyss .nether{display:block;width:100%;height:auto;min-height:220px;object-fit:cover}
+/* боковые превью карусели — в пиксельных рамках-слотах, как ячейка инвентаря */
+.car .side{display:grid;place-items:center;width:150px;height:150px;padding:6px;opacity:.8;transform:scale(.9);
+  background:rgba(26,35,31,.82);box-shadow:inset 3px 3px 0 #141d19,inset -3px -3px 0 #455d52,0 0 0 2px var(--line),4px 4px 0 rgba(0,0,0,.45);transition:opacity .2s,transform .2s}
+.car .side:hover,.car .side:focus-visible{opacity:1;transform:scale(.95);box-shadow:inset 3px 3px 0 #141d19,inset -3px -3px 0 #455d52,0 0 0 2px var(--purple),4px 4px 0 rgba(0,0,0,.45)}
+.car .side img,.car .side img.award,.car .side svg{width:128px;height:128px;object-fit:contain}
+@media (max-width:1060px){.car .side{width:120px;height:120px}.car .side img,.car .side img.award,.car .side svg{width:100px;height:100px}}

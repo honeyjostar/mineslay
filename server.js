@@ -222,6 +222,21 @@ if (getSetting("giveaway_v1", "") !== "1") {
   setSetting("giveaway", JSON.stringify({ on: true, title: gw.title || "Выиграй приз от MineSlay", text: gw.text || "Войди на сайт и участвуй в розыгрыше. Победителя выберем случайно в день церемонии.", prize: gw.prize || "Лицензия Minecraft" }));
   setSetting("giveaway_v1", "1");
 }
+// разово (icons_v2): вернуть кубки номинациям, у которых кубок случайно заменили пиксельной иконкой
+if (getSetting("icons_v2", "") !== "1") {
+  const seed = require("./seed");
+  seed.groups.forEach(g => g.nominations.forEach(n => {
+    if (/[\/.]/.test(n.icon || "")) q("UPDATE nominations SET icon=? WHERE title=? AND icon NOT LIKE '%/%'").run(n.icon, n.title);
+  }));
+  setSetting("icons_v2", "1");
+}
+// разово (logos_v1): загруженные в админке квадратные картинки номинантов показываем как круглые логотипы
+if (getSetting("logos_v1", "") !== "1") {
+  for (const n of q("SELECT id, img FROM nominees WHERE img<>'' AND img NOT LIKE '/%' AND img_type='portrait'").all()) {
+    try { const sz = imageSize(fs.readFileSync(path.join(UPLOADS, n.img))); if (sz && Math.abs(sz.w - sz.h) <= sz.w * 0.06) q("UPDATE nominees SET img_type='logo' WHERE id=?").run(n.id); } catch {}
+  }
+  setSetting("logos_v1", "1");
+}
 // разово: ссылка Spotlight
 if (getSetting("links_v2", "") !== "1") {
   q("UPDATE sponsors SET url=? WHERE name='Spotlight' AND (url='' OR url='https://t.me/')").run("https://t.me/spotlight_smp");
@@ -985,6 +1000,28 @@ admin.delete("/nominee/:id", (req, res) => {
 });
 
 // Картинки: data:image/png;base64,...  Скин 64×64 (или 64×32) рисуется как скин, остальное — как портрет
+// Размер картинки (PNG/JPEG/WebP) без сторонних библиотек — чтобы отличать квадратные логотипы от рендеров в полный рост
+function imageSize(buf) {
+  try {
+    if (buf[0] === 137 && buf[1] === 80) return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+    if (buf[0] === 0xff && buf[1] === 0xd8) {
+      let i = 2;
+      while (i < buf.length - 9) {
+        if (buf[i] !== 0xff) { i++; continue; }
+        const mk = buf[i + 1], len = buf.readUInt16BE(i + 2);
+        if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+        i += 2 + len;
+      }
+    }
+    if (buf.slice(0, 4).toString() === "RIFF") {
+      const f = buf.slice(12, 16).toString();
+      if (f === "VP8X") return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+      if (f === "VP8 ") return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+      if (f === "VP8L") { const b = buf.readUInt32LE(21); return { w: (b & 0x3fff) + 1, h: ((b >> 14) & 0x3fff) + 1 }; }
+    }
+  } catch {}
+  return null;
+}
 function saveImage(dataUrl) {
   const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
   if (!m) throw new Error("Нужна картинка PNG, JPG или WebP");
@@ -996,6 +1033,8 @@ function saveImage(dataUrl) {
   if (!png && !jpg && !webp) throw new Error("Файл не похож на картинку");
   let type = "portrait";
   if (png) { const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20); if (w === 64 && (h === 64 || h === 32)) type = "skin"; }
+  else { const sz = imageSize(buf); if (sz && sz.w && Math.abs(sz.w - sz.h) <= sz.w * 0.06) type = "logo"; } // почти квадрат — логотип (сервер/канал)
+  if (png && type === "portrait") { const sz = imageSize(buf); if (sz && Math.abs(sz.w - sz.h) <= sz.w * 0.06) type = "logo"; }
   const file = crypto.randomBytes(12).toString("hex") + (png ? ".png" : jpg ? ".jpg" : ".webp");
   fs.writeFileSync(path.join(UPLOADS, file), buf);
   return { file, type };

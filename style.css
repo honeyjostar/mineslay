@@ -742,3 +742,5 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 .pd-ok{display:flex!important;align-items:flex-start;gap:8px;margin:4px 0 14px!important;font-size:13px;line-height:1.4;color:var(--muted)}
 .pd-ok input{flex:none;width:18px!important;height:18px!important;min-height:0!important;padding:0!important;margin:2px 0 0!important;box-shadow:none!important;background:none!important;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--purple)}
 .pd-ok a{color:var(--purple)}
+/* логотипы серверов — круглые */
+.fig.logo,.tile img.logo{border-radius:50%}

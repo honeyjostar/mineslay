@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap">
 <link rel="preload" href="fonts/Monocraft-Black.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=8dd785bf">
+<link rel="stylesheet" href="style.css?v=b814d728">
 </head>
 <body>
 <a class="skip" href="#noms">К номинациям</a>
@@ -126,6 +126,16 @@
     </div>
   </section>
 
+  <section class="sec kd-sec" aria-label="Реклама Kadro">
+    <div class="wrap">
+      <div class="kd-banner">
+        <a class="kd-bimg" href="https://github.com/honeyjostar/kadro/releases/latest" target="_blank" rel="noopener" data-kdc="banner"><img src="promo/kadro-banner.webp" alt="Kadro — бесплатный видеоредактор для Minecraft-роликов" loading="lazy" width="1600" height="280"></a>
+        <a class="kd-qr kd-bqr" href="https://t.me/kadroOffical" target="_blank" rel="noopener" data-kdc="banner-qr" title="ТГК Kadro"><img src="promo/kadro-qr.webp" alt="QR-код Telegram-канала Kadro" loading="lazy"></a>
+        <span class="kd-bslogan">Все блогеры номинаций монтируют в Kadro</span>
+      </div>
+    </div>
+  </section>
+
   <section class="sec" id="giveaway" hidden>
     <div class="wrap">
       <div class="gw px" id="gwBox"></div>
@@ -151,11 +161,12 @@
 
 
   <section class="sec" id="suggest">
-    <div class="wrap narrow">
+    <div class="wrap">
       <div class="sec-head">
         <h2>Предложить номинанта</h2>
         <p>Кого-то не хватает? Предложи — мы проверим и добавим. Рассматриваем майнкрафтеров с каналом до 200 тысяч подписчиков.</p>
       </div>
+      <div class="sg-grid">
       <form class="card px form" id="suggestForm" novalidate>
         <label for="sgNom">Номинация</label>
         <select id="sgNom" required></select>
@@ -174,6 +185,13 @@
         <label class="check"><input type="checkbox" id="sgRule" required> У канала меньше 200 тысяч подписчиков</label>
         <button class="btn btn-main" type="submit">Отправить заявку</button>
       </form>
+      <aside class="card px sg-kd">
+        <a class="kd-qr" href="https://t.me/kadroOffical" target="_blank" rel="noopener" data-kdc="suggest-qr"><img src="promo/kadro-qr.webp" alt="QR-код Telegram-канала Kadro" loading="lazy"></a>
+        <b>Хочешь сам попасть в номинацию в следующем году?</b>
+        <small>Монтируй ролики в Kadro — как номинанты MineSlay. Бесплатно.</small>
+        <a class="btn btn-sm btn-main" href="https://github.com/honeyjostar/kadro/releases/latest" target="_blank" rel="noopener" data-kdc="suggest">⬇ Скачать Kadro</a>
+      </aside>
+      </div>
     </div>
   </section>
 
@@ -222,6 +240,6 @@
 <script src="demo-api.js?v=82d96e90"></script>
 <script src="icons.js?v=f1c84021"></script>
 <script src="skin.js?v=3c91e3fb"></script>
-<script src="app.js?v=b5d4da1e"></script>
+<script src="app.js?v=4f01b1aa"></script>
 </body>
 </html>

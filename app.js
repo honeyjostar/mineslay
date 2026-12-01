@@ -288,6 +288,41 @@
   })();
 
   // ---------- розыгрыш ----------
+  // ---------- реклама Kadro: зашита в код сайта, из админки не меняется ----------
+  var KADRO = {
+    site: "https://github.com/honeyjostar/kadro/releases/latest", tg: "https://t.me/kadroOffical",
+    qr: "promo/kadro-qr.webp", logo: "sponsors/kadro-logo.webp",
+    slogan: "Все блогеры этой номинации монтируют в Kadro", sub: "Бесплатный видеоредактор — без подписок и VPN"
+  };
+  function kdLinks(where) {
+    return '<div class="kd-btns"><a class="btn btn-sm btn-main" href="' + KADRO.site + '" target="_blank" rel="noopener" data-kdc="' + where + '">⬇ Скачать Kadro</a>' +
+      '<a class="btn btn-sm kd-tg" href="' + KADRO.tg + '" target="_blank" rel="noopener" data-kdc="' + where + '-tg">ТГК Kadro</a></div>';
+  }
+  function kdQr(where, cls) {
+    return '<a class="kd-qr ' + (cls || "") + '" href="' + KADRO.tg + '" target="_blank" rel="noopener" data-kdc="' + where + '-qr" title="ТГК Kadro — сканируй или нажми">' +
+      '<img src="' + KADRO.qr + '" alt="QR-код Telegram-канала Kadro" loading="lazy" draggable="false"></a>';
+  }
+  function kdStrip(where, title, sub) {
+    return '<div class="kd-strip">' + kdQr(where) + '<div class="kd-txt"><span class="kd-tag">Kadro</span><b>' + esc(title || KADRO.slogan) + "</b><small>" + esc(sub || KADRO.sub) + "</small>" + kdLinks(where) + "</div></div>";
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("[data-kdc]"); if (!a) return;
+    try { navigator.sendBeacon("/api/promo", new Blob([JSON.stringify({ where: a.getAttribute("data-kdc") })], { type: "application/json" })); } catch (er) {}
+  }, true);
+  // всплывашка — один раз за визит, через 35 секунд, если не открыто окно
+  setTimeout(function () {
+    try { if (sessionStorage.getItem("ms-kd")) return; sessionStorage.setItem("ms-kd", "1"); } catch (e) {}
+    if (!modal.hidden) { try { sessionStorage.removeItem("ms-kd"); } catch (e) {} return; } // открыто окно — покажем в следующий раз
+    var el = document.createElement("div"); el.className = "kd-pop"; el.setAttribute("role", "complementary");
+    el.innerHTML = '<button class="kd-x" type="button" aria-label="Закрыть">×</button><img class="kd-logo" src="' + KADRO.logo + '" alt="">' +
+      '<div><b>' + esc(KADRO.slogan) + "</b><small>" + esc(KADRO.sub) + "</small>" + kdLinks("popup") + "</div>";
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add("on"); });
+    var bye = function () { el.classList.remove("on"); setTimeout(function () { el.remove(); }, 400); };
+    el.querySelector(".kd-x").addEventListener("click", bye);
+    setTimeout(bye, 20000);
+  }, 35000);
+
   // условия розыгрыша, выполненные до входа, — помним в браузере и отправляем после входа
   function gwPending() { try { return JSON.parse(localStorage.getItem("ms-gw") || "[]"); } catch (e) { return []; } }
   function gwSavePending(a) { try { localStorage.setItem("ms-gw", JSON.stringify(a)); } catch (e) {} }
@@ -309,7 +344,8 @@
         '<button class="btn btn-gold btn-xl" type="button" id="gwJoin"' + (allDone ? "" : ' disabled title="Сначала выполни условия"') + ">" +
         (allDone ? (loggedIn() ? "Участвовать" : "Войти и участвовать") : "Выполни условия выше") + "</button>");
     $("#gwBox").innerHTML = '<div class="gw-art" aria-hidden="true">' + iconSVG("trophy", 120) + '</div><div class="gw-txt"><h2>' + esc(g.title) + "</h2>" +
-      (g.prize ? '<p class="gw-prize">' + esc(g.prize) + "</p>" : "") + "<p>" + esc(g.text) + "</p>" + list + btn + "</div>";
+      (g.prize ? '<p class="gw-prize">' + esc(g.prize) + "</p>" : "") + "<p>" + esc(g.text) + "</p>" + list + btn + "</div>" +
+      '<div class="gw-kd">' + kdQr("giveaway") + "<small>Сканируй —<br>ТГК Kadro</small></div>";
   }
   // переход по ссылке условия — засчитываем (ссылка сама открывается в новой вкладке)
   document.addEventListener("click", function (e) {
@@ -455,7 +491,7 @@
       '<div class="m-h"><div class="slot">' + iconSVG(n.icon, 48) + "</div><div>" +
       (S.stage === 2 ? '<span class="chip">Финал</span>' : "") + H2("Выбери номинанта в номинации «" + esc(n.title) + "»") + "</div></div>" +
       (n.descr ? '<p class="m-sub">' + esc(n.descr) + "</p>" : "") +
-      '<div class="tiles">' + (tiles || '<p class="note">Номинантов пока нет.</p>') + "</div>" +
+      '<div class="tiles">' + (tiles || '<p class="note">Номинантов пока нет.</p>') + "</div>" + kdStrip("vote") +
       (S.stage === 1 ? '<div class="m-more"><button class="link" type="button" id="sgToggle">Нет твоего номинанта? Предложить другого</button>' +
         '<form class="mini-sg" id="mSg" hidden novalidate><div class="two"><input id="mSgMc" maxlength="32" placeholder="Ник в Minecraft"><input id="mSgYt" maxlength="300" placeholder="Ссылка: YouTube, TikTok, Twitch…"></div>' +
         '<label class="check"><input type="checkbox" id="mSgRule"> У канала меньше 200 тысяч подписчиков</label>' +
@@ -501,7 +537,7 @@
     var body = openModal('<div class="confirm">' + '<div class="done-ic">' + iconSVG("trophy", 96) + "</div>" + H2("Голос отправлен!") +
       '<p class="m-sub">' + (left.length ? "Осталось " + left.length + " " + plural(left.length, "номинация", "номинации", "номинаций") + " без твоего голоса." : "Ты проголосовал во всех номинациях. Спасибо!") + "</p>" +
       '<div class="c-btns">' + (left.length ? '<button class="btn btn-gold btn-xl" type="button" id="dNext" autofocus>Следующая номинация</button>' : "") +
-      '<button class="btn" type="button" id="dHome">На главную</button></div></div>', "sm");
+      '<button class="btn" type="button" id="dHome">На главную</button></div>' + kdStrip("voted", "Пока ждёшь итогов — смонтируй свой ролик", "Kadro: бесплатный видеоредактор, на нём монтируют номинанты MineSlay") + "</div>", "sm");
     if (left.length) $("#dNext", body).addEventListener("click", function () { openVote(left[0].id); });
     $("#dHome", body).addEventListener("click", closeModal);
   }

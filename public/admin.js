@@ -320,7 +320,10 @@
   function renderSpons() {
     var h = '<p class="muted">«Обязательная подписка» проверяется только для Telegram-каналов: укажи @username канала и добавь своего бота в администраторы этого канала. Для YouTube проверить подписку нельзя — там просто ссылка.</p>' +
       '<button class="btn btn-sm" type="button" data-do="checkBot" style="margin-bottom:12px">Проверить бота в каналах</button><div id="botres"></div>';
-    D.sponsorsFull.forEach(function (s) { h += sponsorForm(s); });
+    D.sponsorsFull.forEach(function (s) {
+      if (s.locked) h += '<div class="box" style="display:flex;gap:12px;align-items:center"><img src="' + esc(s.imgUrl) + '" alt="" style="width:48px;height:48px;border-radius:8px"><div><b>🔒 ' + esc(s.name) + '</b><br><span class="muted" style="font-size:13px">Закреплён разработчиком сайта: название, логотип, ссылки и баннер из админки не меняются.</span></div></div>';
+      else h += sponsorForm(s);
+    });
     h += '<div class="sub-h">Новый спонсор</div>' + sponsorForm({ id: 0, name: "", descr: "", url: "", tg: "", check_sub: 0 });
     $("#pane").innerHTML = h;
   }
@@ -430,6 +433,10 @@
         '<div class="stat"><b>' + s.last24.users + "</b>новых за сутки</div>" +
         '<div class="stat"><b>' + String(s.avgPerVoter).replace(".", ",") + "</b>голосов на человека<br><small>из " + s.noms + " номинаций</small></div>" +
         '<div class="stat"><b>' + s.giveaway + "</b>в розыгрыше</div></div>" +
+        '<div class="box"><div class="sub-h" style="margin-top:0">Переходы на Kadro</div><p style="margin:0">Всего: <b>' + s.promo.total + "</b> · за сутки: <b>" + s.promo.day + "</b></p>" +
+        (s.promo.byPlace.length ? '<p class="muted" style="font-size:13px;margin:6px 0 0">' + s.promo.byPlace.map(function (x) {
+          return esc({ vote: "окно голосования", voted: "«Голос отправлен»", banner: "большой баннер", giveaway: "розыгрыш", suggest: "предложка", popup: "всплывашка" }[x.p.replace(/-(qr|tg)$/, "")] || x.p) + (/-qr$/.test(x.p) ? " (QR)" : /-tg$/.test(x.p) ? " (ТГК)" : "") + ": " + x.c;
+        }).join(" · ") + "</p>" : "") + "</div>" +
         barChart("chV", "Голоса по дням (30 дней, время МСК)", vd, "v") + barChart("chU", "Новые пользователи по дням", ud, "u") +
         '<div class="box"><div class="sub-h" style="margin-top:0">Голоса по номинациям · ' + (D.stage === 2 ? "финал" : "1 этап") + '</div><div class="hb-list">' +
         s.byNom.map(function (n) { return '<div class="hb-r" title="' + esc(n.t) + ": " + pl2(n.c, "v") + '"><span>' + esc(n.t) + '</span><i><b style="width:' + (n.c / mx * 100).toFixed(1) + '%"></b></i><em>' + n.c + "</em></div>"; }).join("") + "</div></div>" +

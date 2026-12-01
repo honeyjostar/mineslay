@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS votes(
   created_at INTEGER NOT NULL,
   stage INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY(user_id, nomination_id, stage));
+CREATE TABLE IF NOT EXISTS promo_clicks(id INTEGER PRIMARY KEY, place TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS giveaway_tasks_done(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sponsor_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id, sponsor_id));
 CREATE TABLE IF NOT EXISTS giveaway_entries(
@@ -880,6 +881,12 @@ app.post("/api/vote", needUser, limit("vote", 120, 600e3), async (req, res) => {
   res.json({ ok: true });
 });
 
+// Реклама Kadro зашита в код сайта (app.js + /promo); тут только счётчик переходов
+app.post("/api/promo", limit("promo", 120, 600e3), (req, res) => {
+  const place = str(req.body.where, 24).replace(/[^\w-]/g, "");
+  if (place) q("INSERT INTO promo_clicks(place,at) VALUES(?,?)").run(place, now());
+  res.json({ ok: true });
+});
 // Розыгрыш: условия — перейти по ссылкам спонсоров (скачать/подписаться). Проверить подписку на YouTube и скачивание
 // сайт не может, поэтому засчитываем переход по кнопке, а у победителя подписки проверяют вручную.
 function gwTasks(gw) {
@@ -1080,7 +1087,9 @@ admin.get("/stats", (req, res) => {
     last24: { votes: q("SELECT COUNT(*) c FROM votes WHERE created_at>=?").get(now() - day).c, users: q("SELECT COUNT(*) c FROM users WHERE created_at>=?").get(now() - day).c },
     avgPerVoter: (() => { const r = q("SELECT COUNT(*) c, COUNT(DISTINCT user_id) u FROM votes WHERE stage=?").get(stage); return r.u ? Math.round(r.c / r.u * 10) / 10 : 0; })(),
     noms: q("SELECT COUNT(*) c FROM nominations").get().c,
-    giveaway: q("SELECT COUNT(*) c FROM giveaway_entries").get().c
+    giveaway: q("SELECT COUNT(*) c FROM giveaway_entries").get().c,
+    promo: { total: q("SELECT COUNT(*) c FROM promo_clicks").get().c, day: q("SELECT COUNT(*) c FROM promo_clicks WHERE at>=?").get(now() - 86400e3).c,
+      byPlace: q("SELECT place p, COUNT(*) c FROM promo_clicks GROUP BY place ORDER BY c DESC").all() }
   });
 });
 
@@ -1184,7 +1193,7 @@ admin.get("/overview", (req, res) => {
     });
     n.totalVotes = n.nominees.reduce((a, x) => a + x.votes + x.jury, 0);
   }));
-  st.sponsorsFull = q("SELECT * FROM sponsors ORDER BY sort,id").all().map(s => ({ ...s, imgUrl: imgUrl(s.img), bannerUrl: s.banner ? imgUrl(s.banner) : "" }));
+  st.sponsorsFull = q("SELECT * FROM sponsors ORDER BY sort,id").all().map(s => ({ ...s, imgUrl: imgUrl(s.img), bannerUrl: s.banner ? imgUrl(s.banner) : "", locked: /kadro/i.test(s.name + " " + s.url) }));
   st.suggestions = q(`SELECT s.*, n.title nomination, u.name user_name, u.username user_username, u.via user_via
     FROM suggestions s LEFT JOIN nominations n ON n.id=s.nomination_id LEFT JOIN users u ON u.id=s.user_id
     ORDER BY s.status='new' DESC, s.created_at DESC LIMIT 500`).all();
@@ -1521,6 +1530,9 @@ admin.post("/sponsor", (req, res) => {
   q("INSERT INTO sponsors(name,descr,url,tg,check_sub,sort) VALUES(?,?,?,?,?,?)").run(name, str(b.descr, 200), safeUrl(b.url), tgName(b.tg), b.check ? 1 : 0, sort);
   res.json({ ok: true });
 });
+// Kadro закреплён разработчиком сайта: из админки не меняется и не удаляется
+const kadroLocked = (id) => { const s = q("SELECT name, url FROM sponsors WHERE id=?").get(int(id)); return !!(s && /kadro/i.test(s.name + " " + s.url)); };
+admin.use("/sponsor/:id", (req, res, next) => kadroLocked(req.params.id) ? res.status(403).json({ error: "Kadro закреплён разработчиком сайта — его нельзя менять или удалять" }) : next());
 admin.patch("/sponsor/:id", (req, res) => {
   const s = q("SELECT * FROM sponsors WHERE id=?").get(int(req.params.id));
   if (!s) return res.status(404).json({ error: "Нет такого" });

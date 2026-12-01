@@ -317,8 +317,9 @@
     var a = e.target.closest("[data-kdc]"); if (!a) return;
     try { navigator.sendBeacon("/api/promo", new Blob([JSON.stringify({ where: a.getAttribute("data-kdc") })], { type: "application/json" })); } catch (er) {}
   }, true);
-  // всплывашка — один раз за визит, через 35 секунд, если не открыто окно
-  setTimeout(function () {
+  // всплывашка — один раз за визит, через 35 секунд (выключена: KADRO_POPUP = true, чтобы вернуть)
+  var KADRO_POPUP = false;
+  if (KADRO_POPUP) setTimeout(function () {
     try { if (sessionStorage.getItem("ms-kd")) return; sessionStorage.setItem("ms-kd", "1"); } catch (e) {}
     if (!modal.hidden) { try { sessionStorage.removeItem("ms-kd"); } catch (e) {} return; } // открыто окно — покажем в следующий раз
     var el = document.createElement("div"); el.className = "kd-pop"; el.setAttribute("role", "complementary");
@@ -545,7 +546,7 @@
     var body = openModal('<div class="confirm">' + '<div class="done-ic">' + iconSVG("trophy", 96) + "</div>" + H2("Голос отправлен!") +
       '<p class="m-sub">' + (left.length ? "Осталось " + left.length + " " + plural(left.length, "номинация", "номинации", "номинаций") + " без твоего голоса." : "Ты проголосовал во всех номинациях. Спасибо!") + "</p>" +
       '<div class="c-btns">' + (left.length ? '<button class="btn btn-gold btn-xl" type="button" id="dNext" autofocus>Следующая номинация</button>' : "") +
-      '<button class="btn" type="button" id="dHome">На главную</button></div>' + kdStrip("voted", "Пока ждёшь итогов — смонтируй свой ролик", "Kadro: бесплатный видеоредактор, на нём монтируют номинанты MineSlay") + "</div>", "sm");
+      '<button class="btn" type="button" id="dHome">На главную</button></div></div>', "sm");
     if (left.length) $("#dNext", body).addEventListener("click", function () { openVote(left[0].id); });
     $("#dHome", body).addEventListener("click", closeModal);
   }

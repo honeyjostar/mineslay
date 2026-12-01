@@ -67,9 +67,9 @@
       '<div class="stat"><b>' + st.newSuggestions + "</b>новых заявок</div></div>" +
       '<div class="tabs" role="tablist">' +
       tabBtn("noms", "Номинации и голоса") + tabBtn("sugg", "Предложения" + (st.newSuggestions ? " (" + st.newSuggestions + ")" : "")) +
-      tabBtn("stage", "Этапы и итоги") + tabBtn("jury", "Жюри и админы") + tabBtn("fraud", "Проверка голосов") + tabBtn("spons", "Спонсоры") + tabBtn("site", "Сайт") + tabBtn("set", "Настройки") + "</div><div id='pane'></div>";
+      tabBtn("stats", "Статистика") + tabBtn("stage", "Этапы и итоги") + tabBtn("jury", "Жюри и админы") + tabBtn("fraud", "Проверка голосов") + tabBtn("spons", "Спонсоры") + tabBtn("site", "Сайт") + tabBtn("set", "Настройки") + tabBtn("log", "Журнал") + "</div><div id='pane'></div>";
     app.innerHTML = h;
-    ({ noms: renderNoms, sugg: renderSugg, stage: renderStage, jury: renderJury, fraud: renderFraud, spons: renderSpons, site: renderSite, set: renderSet })[tab]();
+    ({ noms: renderNoms, stats: renderStats, log: renderLog, sugg: renderSugg, stage: renderStage, jury: renderJury, fraud: renderFraud, spons: renderSpons, site: renderSite, set: renderSet })[tab]();
     $$(".tabs button").forEach(function (b) { b.onclick = function () { tab = b.getAttribute("data-tab"); render(); }; });
     window.scrollTo(0, scrollY);
   }
@@ -105,7 +105,9 @@
         '<span class="lbl">колонок:</span><select class="g-cols" aria-label="Колонок в ряд">' + [1, 2, 3, 4].map(function (c) { return "<option" + (c === g.cols ? " selected" : "") + ">" + c + "</option>"; }).join("") + "</select>" +
         '<button class="btn btn-sm" type="button" data-do="saveGroup">Сохранить группу</button>' +
         (g.nominations.length ? "" : '<button class="btn btn-sm btn-red" type="button" data-do="delGroup">Удалить группу</button>') + "</div>";
+      h += '<div class="nm-list" data-gl="' + g.id + '">';
       g.nominations.forEach(function (n) { h += nomBlock(n); });
+      h += "</div>";
       h += '<details class="nm"><summary><b style="font-size:17px">+ Новая номинация в «' + esc(g.title) + '»</b></summary><div class="nm-in">' +
         '<div class="row" data-g="' + g.id + '"><div><label>Название</label><input class="nn-title" maxlength="64"></div>' +
         '<div><label>Иконка</label><select class="nn-icon">' + ICON_NAMES.map(function (i) { return "<option>" + i + "</option>"; }).join("") + "</select></div>" +
@@ -115,6 +117,9 @@
       '<button class="btn" type="button" data-do="addGroup">Добавить группу</button></div></div>';
     $("#pane").innerHTML = h;
     paint();
+    $$(".ord canvas[data-skin]").forEach(function (c) { c.style.width = "26px"; c.style.height = "26px"; });
+    $$(".nm-list").forEach(function (l) { sortable(l, "details.nm[data-n]", ".drag", function (ids) { saveOrder("nominations", ids, "Порядок номинаций сохранён"); }); });
+    $$(".ord").forEach(function (l) { sortable(l, ".ord-i", ".ord-i", function (ids) { openNoms[l.getAttribute("data-ord")] = true; saveOrder("nominees", ids, "Порядок на сайте сохранён"); }); });
     $$("details.nm[data-n]").forEach(function (d) { d.addEventListener("toggle", function () { openNoms[d.getAttribute("data-n")] = d.open; }); });
   }
 
@@ -135,9 +140,20 @@
         '<button class="btn btn-red" type="button" data-do="delX" aria-label="Удалить">✕</button></div></td></tr>';
     }).join("");
     return '<details class="nm" data-n="' + n.id + '"' + (openNoms[n.id] ? " open" : "") + "><summary>" +
+      '<span class="drag" title="Перетащи, чтобы поменять порядок номинаций" aria-hidden="true">⠿</span>' +
+      '<span class="nm-mv"><button type="button" class="mv" data-mvn="-1" aria-label="Выше">▲</button><button type="button" class="mv" data-mvn="1" aria-label="Ниже">▼</button></span>' +
       '<div class="slot">' + iconSVG(n.icon, 34) + "</div><b>" + esc(n.title) + "</b><span>" + pl(n.nominees.length, "номинант", "номинанта", "номинантов") + " · " + pl(n.totalVotes, "голос", "голоса", "голосов") + "</span></summary>" +
       '<div class="nm-in"><div class="scroll"><table><thead><tr><th></th><th>Номинант</th><th class="hide-m">Ник MC</th><th class="hide-m">Ссылка</th><th>Итог</th><th>2 этап</th><th></th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="7" class="muted">Пока никого</td></tr>') + "</tbody></table></div>" +
+      (n.nominees.length > 1 ? '<div class="sub-h">Порядок на сайте</div><p class="muted" style="margin:0 0 8px;font-size:13px">Перетащи карточки или жми стрелки. На сайте номинанты без картинки и с круглыми логотипами всё равно встают в конец.</p>' +
+        '<div class="ord" data-ord="' + n.id + '">' + n.nominees.map(function (x) {
+          return '<div class="ord-i" data-id="' + x.id + '"><button type="button" class="mv" data-mvx="-1" aria-label="Левее">◀</button>' + mini(x) + "<span>" + esc(x.name) + '</span><button type="button" class="mv" data-mvx="1" aria-label="Правее">▶</button></div>';
+        }).join("") + "</div>" : "") +
+      (n.nominees.length ? '<div class="sub-h">Перенести номинанта в другую номинацию</div><div class="row mv-x"><div><label>Кого</label><select class="mv-who">' +
+        n.nominees.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + " — " + pl(x.votes, "голос", "голоса", "голосов") + "</option>"; }).join("") + "</select></div>" +
+        '<div><label>Куда</label><select class="mv-to"><option value="">— выбери —</option>' + D.groups.map(function (g) {
+          return '<optgroup label="' + esc(g.title) + '">' + g.nominations.filter(function (o) { return o.id !== n.id; }).map(function (o) { return '<option value="' + o.id + '">' + esc(o.title) + "</option>"; }).join("") + "</optgroup>";
+        }).join("") + "</select></div>" + '<button class="btn" type="button" data-do="moveX">Перенести</button></div>' : "") +
       '<div class="sub-h">Добавить номинанта</div><div class="row add-x"><div><label>Имя на сайте</label><input class="a-name" maxlength="64"></div>' +
       '<div><label>Ник в Minecraft</label><input class="a-mc" maxlength="32"></div><div><label>Ссылка (YouTube, TikTok…)</label><input class="a-yt" maxlength="300"></div>' +
       '<button class="btn btn-gold" type="button" data-do="addX">Добавить</button></div>' +
@@ -168,7 +184,7 @@
       '<label class="check"><input type="checkbox" id="resPub"' + (S2.results_public ? " checked" : "") + "> Показать победителей</label></div>" +
       '<div class="box"><div class="sub-h" style="margin-top:0">Голосование</div><p class="muted">Когда закрыто — на сайте висит плашка, голосовать нельзя.</p>' +
       '<button class="btn ' + (D.votingOpen ? "btn-red" : "btn-gold") + '" type="button" data-do="toggleVote">' + (D.votingOpen ? "Закрыть голосование" : "Открыть голосование") + "</button>" +
-      ' <a class="btn" href="/api/admin/export.csv">Скачать итоги (CSV для Excel)</a></div>';
+      ' <a class="btn btn-main" href="/api/admin/export.xlsx">Скачать итоги в Excel</a></div>';
     $("#resPub").addEventListener("change", function () { act("POST", "/api/admin/site", { results_public: this.checked }, this.checked ? "Победители показаны на сайте" : "Победители скрыты"); });
   }
 
@@ -334,6 +350,115 @@
   }
 
   // ---------- действия ----------
+  // ---------- перетаскивание (мышь и палец) ----------
+  function sortable(list, itemSel, handleSel, done) {
+    function ids() { return $$(itemSel, list).filter(function (x) { return x.parentNode === list; }).map(function (x) { return Number(x.getAttribute(x.hasAttribute("data-n") ? "data-n" : "data-id")); }); }
+    list.addEventListener("pointerdown", function (e) {
+      if (e.button || e.target.closest("button,input,select,a,label")) return;
+      var h = e.target.closest(handleSel), it = h && h.closest(itemSel);
+      if (!it || it.parentNode !== list) return;
+      e.preventDefault();
+      var before = ids().join(), sx = e.clientX, sy = e.clientY, on = false;
+      function mv(ev) {
+        if (!on) { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 6) return; on = true; it.classList.add("dragging"); }
+        if (ev.clientY < 70) window.scrollBy(0, -14); else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+        var el = document.elementFromPoint(ev.clientX, ev.clientY), over = el && el.closest(itemSel);
+        if (!over || over === it || over.parentNode !== list) return;
+        var r = over.getBoundingClientRect(), row = list.classList.contains("ord");
+        var after = row ? (ev.clientY > r.bottom || (ev.clientY >= r.top && ev.clientX > r.left + r.width / 2)) : ev.clientY > r.top + r.height / 2;
+        var ref = after ? over.nextSibling : over;
+        if (ref !== it && ref !== it.nextSibling) list.insertBefore(it, ref);
+      }
+      function up() {
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        it.classList.remove("dragging");
+        if (ids().join() !== before) done(ids());
+      }
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    });
+  }
+  function saveOrder(kind, ids, msg) { act("POST", "/api/admin/reorder", { kind: kind, ids: ids }, msg); }
+  // стрелки: сдвиг на одну позицию
+  app.addEventListener("click", function (e) {
+    var dr = e.target.closest(".drag"); if (dr) { e.preventDefault(); return; }
+    var b = e.target.closest("[data-mvn],[data-mvx]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var nom = b.hasAttribute("data-mvn"), it = b.closest(nom ? "details.nm[data-n]" : ".ord-i"), list = it.parentNode, step = Number(b.getAttribute(nom ? "data-mvn" : "data-mvx"));
+    var sib = step < 0 ? it.previousElementSibling : it.nextElementSibling;
+    if (!sib || !sib.matches(nom ? "details.nm[data-n]" : ".ord-i")) return;
+    list.insertBefore(it, step < 0 ? sib : sib.nextSibling);
+    var ids = $$(nom ? "details.nm[data-n]" : ".ord-i", list).map(function (x) { return Number(x.getAttribute(nom ? "data-n" : "data-id")); });
+    if (!nom) openNoms[list.getAttribute("data-ord")] = true;
+    saveOrder(nom ? "nominations" : "nominees", ids, nom ? "Порядок номинаций сохранён" : "Порядок на сайте сохранён");
+  }, true);
+
+  // ---------- статистика ----------
+  function dayList(rows, n) {
+    var m = {}; rows.forEach(function (r) { m[r.d] = r.c; });
+    var out = [], t = Date.now() + 3 * 3600e3; // московский день
+    for (var i = n - 1; i >= 0; i--) { var d = new Date(t - i * 86400e3).toISOString().slice(0, 10); out.push({ d: d, c: m[d] || 0 }); }
+    return out;
+  }
+  function fmtD(d) { var p = d.split("-"); return p[2] + "." + p[1]; }
+  function barChart(id, title, data, unit) {
+    var W = Math.max(320, Math.min(900, (($("#pane") || {}).clientWidth || 720) - 40)), H = W < 500 ? 170 : 210, pl = 34, pb = 26, pt = 10, max = Math.max(1, Math.max.apply(null, data.map(function (x) { return x.c; })));
+    var step = Math.pow(10, Math.floor(Math.log10(max))); if (max / step < 2) step /= 5; else if (max / step < 5) step /= 2; step = Math.max(1, Math.round(step));
+    var top = Math.ceil(max / step) * step, bw = (W - pl) / data.length, y = function (v) { return pt + (H - pt - pb) * (1 - v / top); };
+    var g = "";
+    for (var v = 0; v <= top; v += step) g += '<line x1="' + pl + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" class="ch-grid"/><text x="' + (pl - 6) + '" y="' + (y(v) + 4) + '" class="ch-ax" text-anchor="end">' + v + "</text>";
+    data.forEach(function (x, i) {
+      var bx = pl + i * bw, w = Math.max(2, bw - 4), hgt = Math.max(0, y(0) - y(x.c)), r = Math.min(4, w / 2, hgt);
+      if (x.c) g += '<path class="ch-bar" d="M' + (bx + 2) + "," + y(0) + "v" + -(hgt - r) + "q0," + -r + " " + r + "," + -r + "h" + (w - 2 * r) + "q" + r + ",0 " + r + "," + r + "v" + (hgt - r) + 'z"/>';
+      g += '<rect class="ch-hit" x="' + bx + '" y="' + pt + '" width="' + bw + '" height="' + (H - pt - pb) + '" data-tip="' + fmtD(x.d) + ": " + pl2(x.c, unit) + '"/>';
+      var k = Math.ceil(data.length / Math.max(4, Math.floor(W / 90))); if ((i % k === 0 && data.length - 1 - i >= k / 2) || i === data.length - 1) g += '<text x="' + (bx + bw / 2) + '" y="' + (H - 8) + '" class="ch-ax" text-anchor="middle">' + fmtD(x.d) + "</text>";
+    });
+    return '<div class="box ch" id="' + id + '"><div class="sub-h" style="margin-top:0">' + title + '</div><svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(title) + '">' + g + "</svg></div>";
+  }
+  function pl2(n, u) { return u === "v" ? pl(n, "голос", "голоса", "голосов") : pl(n, "человек", "человека", "человек"); }
+  function renderStats() {
+    $("#pane").innerHTML = '<p class="muted">Загрузка…</p>';
+    api("GET", "/api/admin/stats").then(function (r) {
+      if (!r.ok) { $("#pane").innerHTML = '<p class="err">' + esc(r.data.error || "Ошибка") + "</p>"; return; }
+      var s = r.data, vd = dayList(s.votes, 30), ud = dayList(s.users, 30), mx = Math.max(1, s.byNom.length ? s.byNom[0].c : 1);
+      var h = '<div class="statrow">' +
+        '<div class="stat"><b>' + s.last24.votes + "</b>голосов за сутки</div>" +
+        '<div class="stat"><b>' + s.last24.users + "</b>новых за сутки</div>" +
+        '<div class="stat"><b>' + String(s.avgPerVoter).replace(".", ",") + "</b>голосов на человека<br><small>из " + s.noms + " номинаций</small></div>" +
+        '<div class="stat"><b>' + s.giveaway + "</b>в розыгрыше</div></div>" +
+        barChart("chV", "Голоса по дням (30 дней, время МСК)", vd, "v") + barChart("chU", "Новые пользователи по дням", ud, "u") +
+        '<div class="box"><div class="sub-h" style="margin-top:0">Голоса по номинациям · ' + (D.stage === 2 ? "финал" : "1 этап") + '</div><div class="hb-list">' +
+        s.byNom.map(function (n) { return '<div class="hb-r" title="' + esc(n.t) + ": " + pl2(n.c, "v") + '"><span>' + esc(n.t) + '</span><i><b style="width:' + (n.c / mx * 100).toFixed(1) + '%"></b></i><em>' + n.c + "</em></div>"; }).join("") + "</div></div>" +
+        '<details class="box"><summary style="cursor:pointer"><b>Таблицей по дням</b></summary><div class="scroll"><table><thead><tr><th>Дата</th><th>Новых</th><th>Голосов</th></tr></thead><tbody>' +
+        vd.slice().reverse().map(function (x, i) { return "<tr><td>" + fmtD(x.d) + "</td><td>" + ud[ud.length - 1 - i].c + "</td><td>" + x.c + "</td></tr>"; }).join("") + "</tbody></table></div></details>" +
+        '<div class="row"><a class="btn btn-main" href="/api/admin/export.xlsx">Скачать итоги в Excel</a><span class="muted" style="font-size:13px">Три листа: итоги по всем номинантам с местами, лидеры номинаций, активность по дням.</span></div>' +
+        '<div class="ch-tip" id="chTip" hidden></div>';
+      $("#pane").innerHTML = h;
+      var tip = $("#chTip");
+      $$(".ch-hit").forEach(function (el) {
+        el.addEventListener("pointerenter", function () { tip.textContent = el.getAttribute("data-tip"); tip.hidden = false; el.classList.add("on"); });
+        el.addEventListener("pointermove", function (e) { tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY - 34 + "px"; });
+        el.addEventListener("pointerleave", function () { tip.hidden = true; el.classList.remove("on"); });
+      });
+    });
+  }
+
+  // ---------- журнал ----------
+  var logWho = "";
+  function renderLog() {
+    var who = ["", "Тим", "Макс"].concat((D.adminLogins || []).filter(function (x) { return x !== "Тим" && x !== "Макс"; }));
+    $("#pane").innerHTML = '<div class="row" style="align-items:center;margin-bottom:12px">' + who.map(function (w) {
+      return '<button class="btn btn-sm' + (w === logWho ? " btn-main" : "") + '" type="button" data-logwho="' + esc(w) + '">' + (w ? esc(w) : "Все") + "</button>";
+    }).join("") + '<span class="muted" style="font-size:13px">Последние 500 изменений. Просмотр ничего не записывает.</span></div><div id="logList"><p class="muted">Загрузка…</p></div>';
+    $$("[data-logwho]").forEach(function (b) { b.onclick = function () { logWho = b.getAttribute("data-logwho"); renderLog(); }; });
+    api("GET", "/api/admin/log" + (logWho ? "?who=" + encodeURIComponent(logWho) : "")).then(function (r) {
+      var l = r.data || [];
+      $("#logList").innerHTML = !l.length ? '<div class="box"><p class="muted" style="margin:0">Пока пусто — записи появятся после первых изменений.</p></div>' :
+        '<div class="box scroll"><table class="log"><thead><tr><th>Когда</th><th>Кто</th><th>Что сделал</th></tr></thead><tbody>' + l.map(function (x) {
+          return "<tr><td><small>" + new Date(x.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + '</small></td><td><span class="pill ' + (x.who === "Тим" ? "approved" : x.who === "Макс" ? "new" : "") + '">' + esc(x.who) + "</span></td><td>" + esc(x.what) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    });
+  }
+
   app.addEventListener("click", function (e) {
     var b = e.target.closest("[data-do]"); if (!b || b.tagName === "INPUT") return;
     var d = b.getAttribute("data-do");
@@ -373,6 +498,17 @@
       if (!name) return toast("Укажи имя", true);
       openNoms[nid] = true;
       act("POST", "/api/admin/nominee", { nominationId: Number(nid), name: name, mc: v(".a-mc", box), yt: v(".a-yt", box) }, "Номинант добавлен");
+    }
+    if (d === "moveX") {
+      var mb = b.closest(".mv-x"), who = $(".mv-who", mb), to = $(".mv-to", mb);
+      if (!to.value) return toast("Выбери, куда перенести", true);
+      var wn = who.options[who.selectedIndex].text;
+      if (!confirm("Перенести «" + wn.split(" — ")[0] + "» в «" + to.options[to.selectedIndex].text + "»?\n\nЕго голоса в этой номинации обнулятся — они были за другую номинацию.")) return;
+      openNoms[to.value] = true;
+      api("POST", "/api/admin/nominee/" + who.value + "/move", { nominationId: Number(to.value) }).then(function (r) {
+        if (!r.ok) return toast(r.data.error || "Ошибка", true);
+        toast("Перенесён" + (r.data.dropped ? ", сброшено голосов: " + r.data.dropped : "")); load();
+      });
     }
     if (d === "saveNom") {
       var ic = $(".iconpick [aria-pressed=true]", nm);

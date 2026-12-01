@@ -887,6 +887,193 @@ app.post("/api/admin/login", limit("admin", 20, 900e3), (req, res) => adminLogin
 const admin = express.Router();
 admin.use(needAdmin);
 
+// ---------- журнал действий админов: кто, что и когда поменял ----------
+db.exec("CREATE TABLE IF NOT EXISTS admin_log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, who TEXT DEFAULT '', ip TEXT DEFAULT '', what TEXT NOT NULL)");
+const LOG_T = { nominee: ["nominees", "name"], nomination: ["nominations", "title"], group: ["groups_", "title"], sponsor: ["sponsors", "name"], user: ["users", "name"], suggestion: ["suggestions", "name"] };
+function logName(kind, id) {
+  const t = LOG_T[kind]; if (!t) return "#" + id;
+  try { const r = q(`SELECT ${t[1]} v FROM ${t[0]} WHERE id=?`).get(int(id)); return r ? `«${r.v}»` : "#" + id; } catch { return "#" + id; }
+}
+function nomOf(neeId) { const r = q("SELECT n.title t FROM nominees x JOIN nominations n ON n.id=x.nomination_id WHERE x.id=?").get(int(neeId)); return r ? ` (${r.t})` : ""; }
+const short = (v) => {
+  let s = String(v == null ? "" : v);
+  if (/^\/(noms|uploads)\/|^[0-9a-f]{24}\.(png|jpe?g|webp)$/.test(s)) s = /^\/noms\//.test(s) ? "кубок " + s.replace(/^.*\/|\.\w+$/g, "") : "своя картинка";
+  return s.length > 60 ? s.slice(0, 57) + "…" : s;
+};
+function logLabel(req) {
+  const p = req.path, b = req.body || {}, M = req.method;
+  let m;
+  const diff = (row, keys, names) => keys.filter(k => b[k] != null && String(b[k]) !== String(row[k] == null ? "" : row[k]))
+    .map(k => `${names[k] || k}: ${short(row[k]) || "—"} → ${short(b[k]) || "—"}`).join("; ");
+  if ((m = p.match(/^\/nominee\/(\d+)$/))) {
+    const row = q("SELECT * FROM nominees WHERE id=?").get(int(m[1])) || {};
+    if (M === "DELETE") return `Удалён номинант ${logName("nominee", m[1])}${nomOf(m[1])}`;
+    const d = diff(row, ["name", "mc", "yt"], { name: "имя", mc: "ник MC", yt: "ссылка" });
+    return d ? `Номинант ${logName("nominee", m[1])}${nomOf(m[1])} — ${d}` : "";
+  }
+  if ((m = p.match(/^\/nominee\/(\d+)\/(image|skin|finalist|move)$/))) {
+    const who = logName("nominee", m[1]) + nomOf(m[1]);
+    if (m[2] === "image") return M === "DELETE" ? `Убрано фото у ${who}` : `Новое фото у ${who}`;
+    if (m[2] === "skin") return `Скин по нику у ${who}`;
+    if (m[2] === "finalist") return `${b.finalist ? "В финал" : "Из финала"}: ${who}`;
+    if (m[2] === "move") { const to = q("SELECT title FROM nominations WHERE id=?").get(int(b.nominationId)); return `Перенесён ${who} → «${to ? to.title : "?"}»`; }
+  }
+  if (p === "/nominee") { const n = q("SELECT title FROM nominations WHERE id=?").get(int(b.nominationId)); return `Добавлен номинант «${short(b.name)}» в «${n ? n.title : "?"}»`; }
+  if ((m = p.match(/^\/nomination\/(\d+)(\/icon)?$/))) {
+    const name = logName("nomination", m[1]);
+    if (m[2]) return `Загружена своя иконка номинации ${name}`;
+    if (M === "DELETE") return `Удалена номинация ${name}`;
+    const row = q("SELECT * FROM nominations WHERE id=?").get(int(m[1])) || {};
+    const rb = { ...b }; if (b.groupId != null) rb.group_id = b.groupId;
+    const d = diff(row, ["title", "icon", "descr"], { title: "название", icon: "иконка", descr: "подпись" }) +
+      (rb.group_id != null && int(rb.group_id) !== row.group_id ? `; группа → ${logName("group", rb.group_id)}` : "");
+    return d ? `Номинация ${name} — ${d.replace(/^; /, "")}` : "";
+  }
+  if (p === "/nomination") return `Создана номинация «${short(b.title)}»`;
+  if ((m = p.match(/^\/group\/(\d+)$/))) return M === "DELETE" ? `Удалена группа ${logName("group", m[1])}` : `Изменена группа ${logName("group", m[1])}`;
+  if (p === "/group") return `Создана группа «${short(b.title)}»`;
+  if ((m = p.match(/^\/suggestion\/(\d+)\/?(approve|reject)?$/))) return `Заявка ${logName("suggestion", m[1])}: ${m[2] === "approve" ? "одобрена" : m[2] === "reject" ? "отклонена" : "удалена"}`;
+  if ((m = p.match(/^\/sponsor\/(\d+)\/?(image|banner)?$/))) {
+    const s = logName("sponsor", m[1]);
+    if (m[2]) return `${M === "DELETE" ? "Убран" : "Новый"} ${m[2] === "image" ? "логотип" : "баннер"} спонсора ${s}`;
+    return M === "DELETE" ? `Удалён спонсор ${s}` : `Изменён спонсор ${s}`;
+  }
+  if (p === "/sponsor") return `Добавлен спонсор «${short(b.name)}»`;
+  if ((m = p.match(/^\/user\/(\d+)\/(ban|jury|admin)$/))) { const on = m[2] === "ban" ? b.banned : b[m[2]]; return `${{ ban: "Блокировка", jury: "Жюри", admin: "Права админа" }[m[2]]}: ${logName("user", m[1])} — ${on ? "да" : "снято"}`; }
+  if (p === "/user/ban-many") return `Заблокировано аккаунтов: ${(b.ids || []).length}`;
+  if (p === "/stage") return b.stage == 2 ? "Переход в финал (2 этап)" : "Возврат к 1 этапу";
+  if (p === "/settings") return b.votingOpen != null ? (b.votingOpen ? "Голосование открыто" : "Голосование закрыто") : "Изменены настройки: " + Object.keys(b).join(", ");
+  if (p === "/site") return "Настройки сайта: " + Object.keys(b).map(k => ({ jury_weight: "вес жюри", results_public: "показ победителей", event_at: "дата церемонии", about_slides: "слайды «О премии»", giveaway: "розыгрыш" }[k] || k)).join(", ");
+  if (p === "/giveaway/draw") return "Розыгрыш: выбран победитель";
+  if (p === "/giveaway/reset") return "Розыгрыш сброшен";
+  if (p === "/skins/fetch-all") return "Подтянуты скины всем без картинки";
+  if (p === "/default-figure") return "Изменена фигурка по умолчанию";
+  if (p === "/backup") return "Сделана резервная копия базы";
+  if (p === "/reorder") return `Изменён порядок: ${b.kind === "nominations" ? "номинации" : "номинанты"}${b.kind === "nominees" && b.ids && b.ids[0] ? nomOf(b.ids[0]) : ""}`;
+  if ((m = p.match(/^\/bans\/(.+)$/))) return `Снят блок входа в админку для ${decodeURIComponent(m[1])}`;
+  return `${M} ${p}`;
+}
+admin.use((req, res, next) => {
+  if (req.method === "GET" || req.path === "/login") return next();
+  let what = ""; try { what = logLabel(req); } catch (e) { what = `${req.method} ${req.path}`; }
+  res.on("finish", () => {
+    if (res.statusCode >= 400 || !what) return;
+    try {
+      q("INSERT INTO admin_log(at,who,ip,what) VALUES(?,?,?,?)").run(now(), req.adminName || "админ", req.ip || "", what.slice(0, 500));
+      if (Math.random() < 0.02) q("DELETE FROM admin_log WHERE id < (SELECT MAX(id) - 5000 FROM admin_log)").run();
+    } catch {}
+  });
+  next();
+});
+admin.get("/log", (req, res) => {
+  const who = str(req.query.who, 40);
+  res.json(who ? q("SELECT at,who,what FROM admin_log WHERE who=? ORDER BY id DESC LIMIT 500").all(who) : q("SELECT at,who,what FROM admin_log ORDER BY id DESC LIMIT 500").all());
+});
+
+// ---------- статистика по дням (время московское) ----------
+const MSK = "date(created_at/1000 + 3*3600, 'unixepoch')";
+admin.get("/stats", (req, res) => {
+  const stage = stageNow(), since = now() - 45 * 86400e3;
+  const votes = q(`SELECT ${MSK} d, COUNT(*) c FROM votes WHERE created_at>=? GROUP BY d ORDER BY d`).all(since);
+  const users = q(`SELECT ${MSK} d, COUNT(*) c FROM users WHERE created_at>=? GROUP BY d ORDER BY d`).all(since);
+  const byNom = q(`SELECT n.title t, COUNT(v.user_id) c FROM nominations n LEFT JOIN votes v ON v.nomination_id=n.id AND v.stage=?
+    JOIN groups_ g ON g.id=n.group_id GROUP BY n.id ORDER BY c DESC, g.sort, n.sort`).all(stage);
+  const day = 86400e3;
+  res.json({
+    votes, users, byNom,
+    last24: { votes: q("SELECT COUNT(*) c FROM votes WHERE created_at>=?").get(now() - day).c, users: q("SELECT COUNT(*) c FROM users WHERE created_at>=?").get(now() - day).c },
+    avgPerVoter: (() => { const r = q("SELECT COUNT(*) c, COUNT(DISTINCT user_id) u FROM votes WHERE stage=?").get(stage); return r.u ? Math.round(r.c / r.u * 10) / 10 : 0; })(),
+    noms: q("SELECT COUNT(*) c FROM nominations").get().c,
+    giveaway: q("SELECT COUNT(*) c FROM giveaway_entries").get().c
+  });
+});
+
+// ---------- порядок номинантов и номинаций, перенос номинанта ----------
+admin.post("/reorder", (req, res) => {
+  const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(int).filter(Boolean).slice(0, 300);
+  const table = req.body.kind === "nominations" ? "nominations" : req.body.kind === "nominees" ? "nominees" : "";
+  if (!table || !ids.length) return res.status(400).json({ error: "Нечего сортировать" });
+  tx(() => ids.forEach((id, i) => q(`UPDATE ${table} SET sort=? WHERE id=?`).run(i + 1, id)));
+  res.json({ ok: true });
+});
+admin.post("/nominee/:id/move", (req, res) => {
+  const n = q("SELECT * FROM nominees WHERE id=?").get(int(req.params.id));
+  const to = int(req.body.nominationId);
+  if (!n) return res.status(404).json({ error: "Нет такого" });
+  if (!q("SELECT id FROM nominations WHERE id=?").get(to)) return res.status(400).json({ error: "Нет такой номинации" });
+  if (to === n.nomination_id) return res.json({ ok: true });
+  const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM nominees WHERE nomination_id=?").get(to).s;
+  let dropped = 0;
+  tx(() => {
+    dropped = q("DELETE FROM votes WHERE nominee_id=?").run(n.id).changes; // голоса были за другую номинацию — они больше не к месту
+    q("UPDATE nominees SET nomination_id=?, sort=? WHERE id=?").run(to, sort, n.id);
+  });
+  res.json({ ok: true, dropped });
+});
+
+// ---------- итоги в Excel (.xlsx без сторонних библиотек) ----------
+const CRC_T = (() => { const t = new Int32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[i] = c; } return t; })();
+function crc32(buf) { let c = -1; for (let i = 0; i < buf.length; i++) c = CRC_T[(c ^ buf[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+function zip(files) {
+  const zl = require("zlib"), parts = [], cd = []; let off = 0;
+  for (const [name, data] of files) {
+    const raw = Buffer.from(data, "utf8"), comp = zl.deflateRawSync(raw), nm = Buffer.from(name, "utf8"), crc = crc32(raw);
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(nm.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(comp.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
+    parts.push(lh, nm, comp); cd.push(ch, nm); off += 30 + nm.length + comp.length;
+  }
+  const cdb = Buffer.concat(cd), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cdb.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cdb, end]);
+}
+function xlsx(sheets) {
+  const x = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+  const col = i => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const sheetXml = (sh) => {
+    const rows = [sh.head, ...sh.rows].map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+      const ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : (sh.pct && sh.pct.includes(ci) ? ' s="2"' : "");
+      return typeof v === "number" && isFinite(v) ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v == null ? "" : v)}</t></is></c>`;
+    }).join("") + "</row>").join("");
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
+      `<cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData>` +
+      (sh.rows.length ? `<autoFilter ref="A1:${col(sh.head.length - 1)}${sh.rows.length + 1}"/>` : "") + `</worksheet>`;
+  };
+  const files = [
+    ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
+    ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${x(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0&quot;%&quot;"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2F5D4A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)])
+  ];
+  return zip(files);
+}
+admin.get("/export.xlsx", (req, res) => {
+  const stage = stageNow(), t = tally(stage);
+  const rows = q(`SELECT g.title grp, n.id nid, n.title nomination, x.id, x.name nominee, x.mc, x.yt, x.finalist FROM nominees x
+    JOIN nominations n ON n.id=x.nomination_id JOIN groups_ g ON g.id=n.group_id ORDER BY g.sort, n.sort, x.sort`).all();
+  const byNom = {};
+  rows.forEach(r => { const s = t[r.id] || { aud: 0, jury: 0, score: 0 }; r.aud = s.aud; r.jury = s.jury; r.score = Math.round(s.score * 1000) / 10; (byNom[r.nid] = byNom[r.nid] || []).push(r); });
+  Object.values(byNom).forEach(l => l.slice().sort((a, b) => b.score - a.score || b.aud - a.aud).forEach((r, i) => { r.place = i + 1; }));
+  const res1 = rows.map(r => [r.grp, r.nomination, r.place, r.nominee, r.mc || "", r.finalist ? "да" : "", r.aud, r.jury, r.score, r.yt || ""]);
+  const win = Object.values(byNom).map(l => l.find(r => r.place === 1)).filter(Boolean).map(r => [r.nomination, r.nominee, r.aud, r.jury, r.score]);
+  const days = {}, put = (k, d, c) => { (days[d] = days[d] || { v: 0, u: 0 })[k] = c; };
+  q(`SELECT ${MSK} d, COUNT(*) c FROM votes GROUP BY d`).all().forEach(r => put("v", r.d, r.c));
+  q(`SELECT ${MSK} d, COUNT(*) c FROM users GROUP BY d`).all().forEach(r => put("u", r.d, r.c));
+  const dayRows = Object.keys(days).sort().map(d => [d.split("-").reverse().join("."), days[d].u, days[d].v]);
+  const buf = xlsx([
+    { name: "Итоги", head: ["Группа", "Номинация", "Место", "Номинант", "Ник MC", "Финалист", "Голоса зрителей", "Голоса жюри", "Итог", "Ссылка"], rows: res1, widths: [24, 28, 8, 30, 18, 10, 16, 13, 10, 40], pct: [8] },
+    { name: "Лидеры", head: ["Номинация", "Лидер", "Голоса зрителей", "Голоса жюри", "Итог"], rows: win, widths: [30, 30, 16, 13, 10], pct: [4] },
+    { name: "По дням", head: ["Дата (МСК)", "Новых пользователей", "Голосов"], rows: dayRows, widths: [14, 20, 12] }
+  ]);
+  const stamp = new Date(now() + 3 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})(\d{4})$/, "$1-$2");
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename=mineslay-itogi-${stamp}.xlsx`);
+  res.send(buf);
+});
+
 admin.get("/bans", (req, res) => res.json(q("SELECT ip, fails, banned, last_at, last_login FROM admin_bans WHERE fails>0 OR banned=1 ORDER BY banned DESC, last_at DESC LIMIT 200").all()));
 admin.delete("/bans/:ip", (req, res) => { q("DELETE FROM admin_bans WHERE ip=?").run(String(req.params.ip)); res.json({ ok: true }); });
 admin.get("/overview", (req, res) => {

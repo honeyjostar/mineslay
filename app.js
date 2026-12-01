@@ -65,17 +65,35 @@
 
   // ---------- фигурки номинантов ----------
   // Своё фото номинанта, иначе — рендер по умолчанию (скин Макса). Скин 64×64 рисуется, остальное — картинкой
-  // пиксельный значок YouTube (в стиле Minecraft) — под фигуркой номинанта со своим каналом
-  var YT_PX = '<svg class="yt-px" viewBox="0 0 14 10" width="42" height="30" shape-rendering="crispEdges" aria-hidden="true"><path fill="#ff5a4f" d="M1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM0 1h1v1h-1zM13 1h1v1h-1z"/><path fill="#e62117" d="M1 1h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1z"/><path fill="#ffffff" d="M5 2h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM5 7h1v1h-1z"/><path fill="#a3120c" d="M0 8h1v1h-1zM13 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1z"/></svg>';
+  // пиксельная скрепка — ссылка номинанта на любую соцсеть (YouTube, TikTok, Twitch, Telegram…)
+  var YT_PX = '<svg class="yt-px" viewBox="1 1 7 14" width="14" height="28" shape-rendering="crispEdges" aria-hidden="true"><path fill="#e4ecef" d="M2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM1 2h1v1h-1zM5 2h1v1h-1zM1 3h1v1h-1zM5 3h1v1h-1zM1 4h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM1 5h1v1h-1zM3 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM1 6h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM1 7h1v1h-1zM3 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM1 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM7 8h1v1h-1zM1 9h1v1h-1zM3 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM1 10h1v1h-1zM3 10h1v1h-1zM5 10h1v1h-1zM7 10h1v1h-1zM1 11h1v1h-1zM3 11h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM1 12h1v1h-1zM4 12h1v1h-1zM7 12h1v1h-1zM1 13h1v1h-1zM7 13h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1z"/></svg>';
+  function linkTitle(u) {
+    var h = ""; try { h = new URL(u).hostname.replace(/^www\./, ""); } catch (e) {}
+    var k = { "youtube.com": "YouTube", "youtu.be": "YouTube", "tiktok.com": "TikTok", "twitch.tv": "Twitch", "t.me": "Telegram", "vk.com": "VK", "discord.gg": "Discord", "discord.com": "Discord" };
+    for (var d in k) if (h === d || h.slice(-d.length - 1) === "." + d) return k[d];
+    return h || "Ссылка";
+  }
+  function figRank(x) { return !x.img ? 2 : x.imgType === "logo" ? 1 : 0; }
+  function sortFigs(list) {
+    return list.map(function (x, i) { return { x: x, i: i }; })
+      .sort(function (a, b) { return figRank(a.x) - figRank(b.x) || a.i - b.i; }).map(function (o) { return o.x; });
+  }
   function figOf(n) { return n && n.img ? { img: n.img, imgType: n.imgType } : S.defaultFig; }
   function figure(n, scale, mode, flip) {
     var f = figOf(n), h = (mode === "bust" ? 16 : 32) * scale, tr = flip ? ";transform:scaleX(-1)" : "";
     // логотип сервера — квадратная картинка поменьше, без отражения
     if (f.imgType === "logo") return '<img class="fig logo" src="' + esc(f.img) + '" alt="" loading="lazy" draggable="false" style="height:' + Math.round(h * 0.62) + 'px;width:' + Math.round(h * 0.62) + 'px">';
+    if (f.imgType === "wide") return '<img class="fig wide" src="' + esc(f.img) + '" alt="" loading="lazy" draggable="false" style="width:' + Math.round(h * 1.45) + 'px">';
     if (f.imgType !== "skin") return '<img class="fig portrait" src="' + esc(f.img) + '" alt="" loading="lazy" draggable="false" style="height:' + h + "px" + tr + '">';
     return '<canvas class="fig" data-skin="' + esc(f.img) + '" data-scale="' + scale + '" data-mode="' + (mode || "full") +
       '" style="width:' + 16 * scale + "px;height:" + h + "px" + tr + '"></canvas>';
   }
+  document.addEventListener("load", function (e) {
+    var im = e.target;
+    if (im.tagName === "IMG" && im.classList.contains("portrait") && im.naturalWidth > im.naturalHeight * 1.25) {
+      im.classList.remove("portrait"); im.classList.add("wide"); var h = parseFloat(im.style.height) || 128; im.style.height = ""; im.style.width = Math.round(h * 1.45) + "px";
+    }
+  }, true);
   function paint(root) {
     $$("canvas[data-skin]", root).forEach(function (c) {
       Skin.draw(c, c.getAttribute("data-skin"), Number(c.getAttribute("data-scale")) * 2, c.getAttribute("data-mode"));
@@ -142,14 +160,16 @@
 
   // Бегущая строка под шапкой: баннеры партнёров плывут справа налево по кругу (наведение — пауза)
   function renderTicker() {
-    var list = S.sponsors.filter(function (s) { return s.banner; }), tk = $("#ticker"), tr = $("#tkTrack");
+    // все спонсоры по порядку из админки: у кого есть баннер — баннер, у остальных — плашка «логотип + название» в том же стиле
+    var list = S.sponsors, tk = $("#ticker"), tr = $("#tkTrack");
     tk.hidden = !list.length; $("#hdr").classList.toggle("has-tk", !!list.length);
     if (!list.length) return;
     var one = list.map(function (s) {
-      return '<a class="hb" ' + spLink(s) + ' title="' + esc(s.name) + '"><img src="' + esc(s.banner) + '" alt="' + esc(s.name) + '"></a>';
+      if (s.banner) return '<a class="hb" ' + spLink(s) + ' title="' + esc(s.name) + '"><img src="' + esc(s.banner) + '" alt="' + esc(s.name) + '"></a>';
+      return '<a class="hb hb-gen" ' + spLink(s) + ' title="' + esc(s.name) + '">' + (s.img ? '<img src="' + esc(s.img) + '" alt="">' : "") + "<span>" + esc(s.name) + "</span></a>";
     }).join("");
     // повторяем набор, пока он не станет шире экрана, и удваиваем — тогда сдвиг на половину даёт бесшовный круг
-    var reps = Math.max(1, Math.ceil(window.innerWidth / (list.length * 220)) + 1), half = "";
+    var reps = Math.max(1, Math.ceil(window.innerWidth / (list.length * 180)) + 1), half = "";
     for (var i = 0; i < reps; i++) half += one;
     tr.innerHTML = '<div class="tk-half">' + half + '</div><div class="tk-half" aria-hidden="true">' + half + "</div>";
     requestAnimationFrame(function () {
@@ -163,7 +183,7 @@
 
   // Логотипы партнёров как у SLAY: картинка, если загружена, иначе пиксельная плашка с названием
   function partners(withCap) {
-    var list = S.sponsors.filter(function (s) { return !s.banner; }).slice(0, 8); // у кого баннер — те в шапке
+    var list = S.sponsors.slice(0, 8); // все партнёры по порядку из админки
     if (!list.length) return "";
     return (withCap ? '<small class="p-cap">Партнёры премии</small>' : "") + '<div class="p-row">' + list.map(function (s) {
       return '<a class="p-logo' + (s.img ? " has-img" : "") + '" ' + spLink(s) + ' title="' + esc(s.name) + '">' +
@@ -193,7 +213,7 @@
   // ---------- номинации ----------
   var STAGE = { 2: [4, 5, 6, 5, 4], 3: [3, 4, 3], 4: [2, 3, 2] };
   function lineup(n, cols) {
-    var scales = STAGE[cols] || STAGE[3], show = n.nominees.slice(0, scales.length), figs = "";
+    var scales = STAGE[cols] || STAGE[3], show = sortFigs(n.nominees).slice(0, scales.length), figs = "";
     var order = scales.length === 5 ? [3, 1, 0, 2, 4] : [1, 0, 2];
     order.forEach(function (idx, pos) { if (show[idx]) figs += figure(show[idx], scales[pos], "full", pos < order.length / 2 - .5); });
     return figs;
@@ -310,7 +330,7 @@
     $("#winList").innerHTML = w.map(function (x) {
       return '<div class="win px"><div class="win-fig">' + figure(x, 4, "full") + '<span class="win-ic">' + iconSVG(x.icon, 40) + "</span></div>" +
         "<small>" + esc(x.nomination) + "</small><b>" + esc(x.name) + "</b>" +
-        (x.yt ? '<a class="yt" href="' + esc(x.yt) + '" target="_blank" rel="noopener" title="YouTube-канал" aria-label="YouTube-канал ' + esc(x.name) + '">' + YT_PX + "</a>" : "") + "</div>";
+        (x.yt ? '<a class="lnk" href="' + esc(x.yt) + '" target="_blank" rel="noopener" title="' + esc(linkTitle(x.yt)) + '" aria-label="' + esc(linkTitle(x.yt) + " — " + x.name) + '">' + YT_PX + "</a>" : "") + "</div>";
     }).join("");
     paint($("#winList"));
   }
@@ -395,11 +415,12 @@
     var n = findNom(id); if (!n) return;
     if (!S.votingOpen) return toast("Голосование закрыто", true);
     var mine = S.myVotes[n.id];
-    var tiles = n.nominees.map(function (x) {
+    var tiles = sortFigs(n.nominees).map(function (x) {
       return '<div class="tile-w"><button class="tile" type="button" data-nee="' + x.id + '"' + (x.id === mine ? ' aria-current="true"' : "") + ">" +
         '<span class="tile-fig">' + figure(x, 4, "full") + "</span><b>" + esc(x.name) + "</b>" +
-        (x.yt ? '<span class="yt" role="link" tabindex="0" data-yt="' + esc(x.yt) + '" title="YouTube-канал" aria-label="YouTube-канал ' + esc(x.name) + '">' + YT_PX + "</span>" : "") +
-        '<span class="pick-btn">' + (x.id === mine ? "Твой выбор" : "Выбрать") + "</span></button></div>";
+        '<span class="tile-act">' +
+        (x.yt ? '<span class="lnk" role="link" tabindex="0" data-yt="' + esc(x.yt) + '" title="' + esc(linkTitle(x.yt)) + '" aria-label="' + esc(linkTitle(x.yt) + " — " + x.name) + '">' + YT_PX + "</span>" : "") +
+        '<span class="pick-btn">' + (x.id === mine ? "Твой выбор" : "Выбрать") + "</span></span></button></div>";
     }).join("");
     var body = openModal(
       '<div class="m-h"><div class="slot">' + iconSVG(n.icon, 48) + "</div><div>" +
@@ -407,13 +428,13 @@
       (n.descr ? '<p class="m-sub">' + esc(n.descr) + "</p>" : "") +
       '<div class="tiles">' + (tiles || '<p class="note">Номинантов пока нет.</p>') + "</div>" +
       (S.stage === 1 ? '<div class="m-more"><button class="link" type="button" id="sgToggle">Нет твоего номинанта? Предложить другого</button>' +
-        '<form class="mini-sg" id="mSg" hidden novalidate><div class="two"><input id="mSgMc" maxlength="32" placeholder="Ник в Minecraft"><input id="mSgYt" maxlength="300" placeholder="YouTube-канал"></div>' +
+        '<form class="mini-sg" id="mSg" hidden novalidate><div class="two"><input id="mSgMc" maxlength="32" placeholder="Ник в Minecraft"><input id="mSgYt" maxlength="300" placeholder="Ссылка: YouTube, TikTok, Twitch…"></div>' +
         '<label class="check"><input type="checkbox" id="mSgRule"> У канала меньше 200 тысяч подписчиков</label>' +
         '<button class="btn btn-main" type="submit">Отправить</button></form></div>' : ""), "wide");
     paint(body);
     $$(".tile", body).forEach(function (t) {
       t.addEventListener("click", function (e) {
-        var y = e.target.closest("[data-yt]"); // значок YouTube внутри карточки — открываем канал, а не голосуем
+        var y = e.target.closest("[data-yt]"); // скрепка внутри карточки — открываем ссылку, а не голосуем
         if (y) { e.stopPropagation(); window.open(y.getAttribute("data-yt"), "_blank", "noopener"); return; }
         confirmVote(n, Number(t.getAttribute("data-nee")));
       });
@@ -427,7 +448,7 @@
       e.preventDefault();
       var mc = $("#mSgMc").value.trim(), yt = $("#mSgYt").value.trim();
       if (!mc) return toast("Укажи ник в Minecraft", true);
-      if (!yt) return toast("Укажи YouTube-канал", true);
+      if (!yt) return toast("Укажи ссылку на канал или соцсеть", true);
       if (!$("#mSgRule").checked) return toast("Подтверди, что у канала меньше 200 тысяч подписчиков", true);
       sendSuggest(n.id, mc, yt, "", function () { mf.reset(); mf.hidden = true; });
     });
@@ -794,7 +815,7 @@
     var nom = Number($("#sgNom").value), mc = $("#sgMc").value.trim(), yt = $("#sgYt").value.trim();
     if (!nom) return toast("Выбери номинацию", true), $("#sgNom").focus();
     if (!mc) return toast("Укажи ник в Minecraft", true), $("#sgMc").focus();
-    if (!yt) return toast("Укажи YouTube-канал", true), $("#sgYt").focus();
+    if (!yt) return toast("Укажи ссылку на канал или соцсеть", true), $("#sgYt").focus();
     if (!$("#sgRule").checked) return toast("Подтверди, что у канала меньше 200 тысяч подписчиков", true);
     sendSuggest(nom, mc, yt, $("#sgCm").value, function () { $("#suggestForm").reset(); });
   });

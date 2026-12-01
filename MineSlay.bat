@@ -79,6 +79,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -Liter
 set "MS_PASS="
 :mail_ok
 
+rem ---------- 3в. Вход через Google (ключи вставляются один раз) ----------
+findstr /r /c:"^GOOGLE_CLIENT_ID=..*" .env >nul && goto google_ok
+echo.
+echo ================================================================
+echo   Вход через Google. Вставь ключи из Google Cloud Console
+echo   ^(Идентификатор клиента и Секрет клиента^).
+echo   Просто нажми Enter — пропустить ^(кнопка Google пока не появится^).
+echo ================================================================
+set "MS_GID="
+set /p MS_GID="Идентификатор клиента (...apps.googleusercontent.com): "
+if not defined MS_GID goto google_ok
+set "MS_GSEC="
+set /p MS_GSEC="Секрет клиента (GOCSPX-...): "
+if not defined MS_GSEC goto google_ok
+set MS_MODE=google
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split ('#'+'PS'+'#'))[-1]"
+set "MS_GSEC="
+:google_ok
+
 rem ---------- 4. Caddy (HTTPS) ----------
 echo [4/7] Программа для HTTPS ^(Caddy^)...
 if not exist "%CADDY%" (
@@ -274,6 +293,25 @@ if ($env:MS_MODE -eq 'smtp') {
   }
   [IO.File]::WriteAllLines($p, $lines, (New-Object Text.UTF8Encoding $false))
   Write-Host '      Почта работает и сохранена. Коды регистрации будут приходить с неё.'
+  exit 0
+}
+if ($env:MS_MODE -eq 'google') {
+  $gid = ($env:MS_GID -replace '\s', ''); $gsec = ($env:MS_GSEC -replace '\s', '')
+  if ($gid -notmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$' -or $gsec -notmatch '^GOCSPX-[A-Za-z0-9_-]{10,}$') {
+    Write-Host '      Ключи не похожи на ключи Google: идентификатор заканчивается на .apps.googleusercontent.com, секрет начинается с GOCSPX-.'
+    Write-Host '      Ничего не сохранил — при следующем запуске спрошу снова.'
+    exit 0
+  }
+  $p = 'C:\mineslay\.env'
+  $lines = [Collections.Generic.List[string]](Get-Content -LiteralPath $p -Encoding UTF8)
+  $set = [ordered]@{ GOOGLE_CLIENT_ID = $gid; GOOGLE_CLIENT_SECRET = $gsec }
+  foreach ($k in $set.Keys) {
+    $i = -1
+    for ($n = 0; $n -lt $lines.Count; $n++) { if ($lines[$n] -match "^$k=") { $i = $n; break } }
+    if ($i -ge 0) { $lines[$i] = "$k=$($set[$k])" } else { $lines.Add("$k=$($set[$k])") }
+  }
+  [IO.File]::WriteAllLines($p, $lines, (New-Object Text.UTF8Encoding $false))
+  Write-Host '      Ключи Google сохранены. Кнопка «Войти через Google» появится после запуска.'
   exit 0
 }
 if ($env:MS_MODE -eq 'kill') {

@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS votes(
   created_at INTEGER NOT NULL,
   stage INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY(user_id, nomination_id, stage));
+CREATE TABLE IF NOT EXISTS oauth_states(state TEXT PRIMARY KEY, provider TEXT NOT NULL, verifier TEXT DEFAULT '', created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS promo_clicks(id INTEGER PRIMARY KEY, place TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS giveaway_tasks_done(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sponsor_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id, sponsor_id));
@@ -381,6 +382,12 @@ app.set("trust proxy", "loopback");
 app.disable("x-powered-by");
 app.use(express.json({ limit: "3mb" }));
 
+// www.mineslay.pro -> mineslay.pro (иначе вход через Google/VK срывается: cookie на другом адресе)
+app.use((req, res, next) => {
+  const host = String(req.headers.host || "");
+  if (/^www\./i.test(host) && /^https:\/\//.test(PUBLIC_URL) && req.method === "GET") return res.redirect(301, PUBLIC_URL + req.originalUrl);
+  next();
+});
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -644,6 +651,9 @@ app.get("/auth/:provider", limit("oauth", 30, 600e3), (req, res) => {
   const cfg = OAUTH[p], state = crypto.randomBytes(16).toString("hex");
   const verifier = cfg.pkce ? crypto.randomBytes(32).toString("base64url") : "";
   res.append("Set-Cookie", `os_state=${state}.${p}.${verifier}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${PROD ? "; Secure" : ""}`);
+  // метку храним и на сервере: если человек начал вход во встроенном браузере Telegram/VK, а вернулся в Chrome, cookie там нет
+  q("INSERT OR REPLACE INTO oauth_states(state,provider,verifier,created) VALUES(?,?,?,?)").run(state, p, verifier, now());
+  q("DELETE FROM oauth_states WHERE created<?").run(now() - 15 * 60e3);
   const params = new URLSearchParams({
     client_id: cfg.id, redirect_uri: `${PUBLIC_URL}/auth/${p}/callback`, response_type: "code", state, ...cfg.extra
   });
@@ -655,9 +665,12 @@ app.get("/auth/:provider", limit("oauth", 30, 600e3), (req, res) => {
 app.get("/auth/:provider/callback", limit("oauth", 30, 600e3), async (req, res) => {
   const p = req.params.provider, fail = (why) => { console.warn(`[${p}] вход не удался: ${why}`); res.redirect("/?login=error"); };
   if (!oauthOn(p)) return res.redirect("/?login=off");
-  const [state, sp, verifier] = String(cookies(req).os_state || "").split(".");
+  let [state, sp, verifier] = String(cookies(req).os_state || "").split(".");
   res.append("Set-Cookie", "os_state=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0");
-  if (!state || sp !== p || state !== req.query.state) return fail("state не совпал");
+  const qs = String(req.query.state || "");
+  const row = /^[0-9a-f]{32}$/.test(qs) ? q("SELECT * FROM oauth_states WHERE state=? AND provider=? AND created>?").get(qs, p, now() - 15 * 60e3) : null;
+  if (row) { q("DELETE FROM oauth_states WHERE state=?").run(qs); state = qs; sp = p; verifier = row.verifier; } // одноразовая
+  if (!state || sp !== p || state !== qs) return fail(qs ? "state не совпал (метка устарела или уже использована)" : "нет state");
   if (!req.query.code) return fail(req.query.error || "нет кода");
   const cfg = OAUTH[p];
   try {

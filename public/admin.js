@@ -467,7 +467,7 @@
         '<div class="stat"><b>' + s.giveaway + "</b>в розыгрыше</div></div>" +
         '<div class="box"><div class="sub-h" style="margin-top:0">Переходы на Kadro</div><p style="margin:0">Всего: <b>' + s.promo.total + "</b> · за сутки: <b>" + s.promo.day + "</b></p>" +
         (s.promo.byPlace.length ? '<p class="muted" style="font-size:13px;margin:6px 0 0">' + s.promo.byPlace.map(function (x) {
-          return esc({ vote: "окно голосования", voted: "«Голос отправлен»", banner: "большой баннер", giveaway: "розыгрыш", suggest: "предложка", popup: "всплывашка" }[x.p.replace(/-(qr|tg)$/, "")] || x.p) + (/-qr$/.test(x.p) ? " (QR)" : /-tg$/.test(x.p) ? " (ТГК)" : "") + ": " + x.c;
+          return esc({ vote: "окно голосования", voted: "«Голос отправлен»", banner: "большой баннер", giveaway: "розыгрыш", suggest: "предложка", popup: "всплывашка", sponsor: "спонсоры/партнёры/розыгрыш" }[x.p.replace(/-(qr|tg)$/, "")] || x.p) + (/-qr$/.test(x.p) ? " (QR)" : /-tg$/.test(x.p) ? " (ТГК)" : "") + ": " + x.c;
         }).join(" · ") + "</p>" : "") + "</div>" +
         barChart("chV", "Голоса по дням (30 дней, время МСК)", vd, "v") + barChart("chU", "Новые пользователи по дням", ud, "u") +
         '<div class="box"><div class="sub-h" style="margin-top:0">Голоса по номинациям · ' + (D.stage === 2 ? "финал" : "1 этап") + '</div><div class="hb-list">' +

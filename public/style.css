@@ -696,7 +696,7 @@ html:has(.top.has-tk){scroll-padding-top:112px}
 main{position:relative}
 main>.sec{position:relative;z-index:1}
 .strata{position:absolute;left:0;right:0;top:100vh;bottom:0;z-index:0;display:flex;flex-direction:column;pointer-events:none;overflow:hidden}
-.band{position:relative;flex:1;background-repeat:repeat;background-size:960px 960px;image-rendering:pixelated}
+.band{position:relative;flex:1;background-repeat:repeat;background-size:480px 480px;image-rendering:pixelated}
 .band::before{content:"";position:absolute;inset:0}
 .band+.band{margin-top:-200px;-webkit-mask-image:linear-gradient(transparent,#000 200px);mask-image:linear-gradient(transparent,#000 200px)}
 .b-stone{-webkit-mask-image:linear-gradient(transparent,#000 260px);mask-image:linear-gradient(transparent,#000 260px);background-image:url(/bg/stone.webp)}
@@ -704,8 +704,8 @@ main>.sec{position:relative;z-index:1}
 .b-ores{background-image:url(/bg/ores.webp)}
 .b-ores::before{background:rgba(9,13,11,.38)}
 .b-deep{background-image:url(/bg/deep.webp)}
-.b-deep::before{background:rgba(9,13,11,.5)}
-.og,.os{position:absolute;inset:0;background-repeat:repeat;background-size:960px 960px;image-rendering:pixelated;mix-blend-mode:screen;opacity:.35;will-change:opacity;animation-play-state:paused}
+.b-deep::before{background:rgba(9,13,11,.3)}
+.og,.os{position:absolute;inset:0;background-repeat:repeat;background-size:480px 480px;mix-blend-mode:screen;opacity:.35;will-change:opacity;animation-play-state:paused}
 .band.live .og,.band.live .os{animation-play-state:running}
 .og{animation:ore-pulse 6s ease-in-out infinite}
 .os{opacity:0;animation:ore-spark 9s linear infinite}
@@ -719,19 +719,19 @@ main>.sec{position:relative;z-index:1}
 .s-red{background-image:url(/bg/ores-red-sp.webp);animation-duration:11s;animation-delay:-4s}
 .s-blue{background-image:url(/bg/ores-blue-sp.webp);animation-duration:9.5s;animation-delay:-6s}
 .s-dia{background-image:url(/bg/deep-dia-sp.webp);animation-duration:6.5s;animation-delay:-2.5s}
-@keyframes ore-pulse{0%,100%{opacity:.12}50%{opacity:.55}}
-@keyframes lava-pulse{0%,100%{opacity:.3}40%{opacity:.6}60%{opacity:.42}}
+@keyframes ore-pulse{0%,100%{opacity:.18}50%{opacity:.75}}
+@keyframes lava-pulse{0%,100%{opacity:.45}40%{opacity:.85}60%{opacity:.6}}
 @keyframes ore-spark{0%,86%{opacity:0}88%{opacity:.95}90%{opacity:.25}92%{opacity:.85}95%,100%{opacity:0}}
-@media (max-width:760px){.band{background-size:640px 640px}.og,.os{background-size:640px 640px}.os{display:none}}
+@media (max-width:760px){.band{background-size:320px 320px}.og,.os{background-size:320px 320px}.os{display:none}}
 @media (prefers-reduced-motion:reduce){.og{animation:none;opacity:.45}.os{display:none}}
 /* читаемость заголовков разделов на камне */
 main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0,0,.65)}
 /* подвал полупрозрачный — сквозь него видно сланец */
 .foot{position:relative;z-index:1;background:rgba(10,14,12,.86)}
-/* самое дно: бедрок */
+/* самое дно: бедрок и перевёрнутый Незер */
 .abyss{position:relative;z-index:1;line-height:0;background:#0b0b0b}
-.abyss .bedrock{height:96px;background:url(/bg/bedrock.webp) 0 0/960px 96px repeat-x;image-rendering:pixelated}
-@media (max-width:760px){.abyss .bedrock{height:64px;background-size:640px 64px}}
+.abyss .bedrock{height:120px;background:url(/bg/bedrock.webp) 0 0/auto 120px repeat-x}
+.abyss .nether{display:block;width:100%;height:auto;min-height:220px;object-fit:cover}
 /* боковые превью карусели — в пиксельных рамках-слотах, как ячейка инвентаря */
 .car .side{display:grid;place-items:center;width:150px;height:150px;padding:6px;opacity:.8;transform:scale(.9);
   background:rgba(26,35,31,.82);box-shadow:inset 3px 3px 0 #141d19,inset -3px -3px 0 #455d52,0 0 0 2px var(--line),4px 4px 0 rgba(0,0,0,.45);transition:opacity .2s,transform .2s}

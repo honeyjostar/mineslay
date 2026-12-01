@@ -772,3 +772,9 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 /* шесть партнёров на телефоне — в одну строку */
 @media (max-width:600px){.hero .p-row{flex-wrap:nowrap;gap:8px;justify-content:center}.hero .p-logo.has-img img{width:40px;height:40px}.hero .p-logo em{font-size:10px;letter-spacing:0}}
 @media (max-width:360px){.hero .p-row{gap:5px}.hero .p-logo.has-img img{width:34px;height:34px}}
+
+/* пиксельный значок Telegram-канала в шапке */
+.tg-px{display:inline-flex;line-height:0;flex:none;transition:transform .15s,filter .15s;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.45))}
+.tg-px:hover,.tg-px:focus-visible{transform:translateY(-2px);filter:drop-shadow(2px 2px 0 rgba(0,0,0,.45)) drop-shadow(0 0 8px rgba(42,171,238,.6))}
+.tg-px[hidden]{display:none}
+@media (max-width:480px){.tg-px svg{width:28px;height:28px}}

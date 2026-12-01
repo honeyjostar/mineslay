@@ -500,7 +500,7 @@
       '<div class="m-h"><div class="slot">' + iconSVG(n.icon, 48) + "</div><div>" +
       (S.stage === 2 ? '<span class="chip">Финал</span>' : "") + H2("Выбери номинанта в номинации «" + esc(n.title) + "»") + "</div></div>" +
       (n.descr ? '<p class="m-sub">' + esc(n.descr) + "</p>" : "") +
-      '<div class="tiles">' + (tiles || '<p class="note">Номинантов пока нет.</p>') + "</div>" + kdStrip("vote") +
+      '<div class="tiles">' + (tiles || '<p class="note">Номинантов пока нет.</p>') + "</div>" +
       (S.stage === 1 ? '<div class="m-more"><button class="link" type="button" id="sgToggle">Нет твоего номинанта? Предложить другого</button>' +
         '<form class="mini-sg" id="mSg" hidden novalidate><div class="two"><input id="mSgMc" maxlength="32" placeholder="Ник в Minecraft"><input id="mSgYt" maxlength="300" placeholder="Ссылка: YouTube, TikTok, Twitch…"></div>' +
         '<label class="check"><input type="checkbox" id="mSgRule"> У канала меньше 200 тысяч подписчиков</label>' +

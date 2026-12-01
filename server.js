@@ -263,6 +263,14 @@ if (getSetting("icons_v4", "") !== "1") {
   });
   setSetting("icons_v4", "1");
 }
+// разово (icons_v5): корона, тиара и копьё для центральных номинаций и «Мастера Копейщика»
+if (getSetting("icons_v5", "") !== "1") {
+  q("SELECT id, title FROM nominations").all().forEach(n => {
+    const k = /майнкрафтеш/i.test(n.title) ? "queen" : /майнкрафтер/i.test(n.title) ? "king" : /копейщик/i.test(n.title) ? "spear" : "";
+    if (k) q("UPDATE nominations SET icon=? WHERE id=?").run(`/noms/n-${k}.webp`, n.id);
+  });
+  setSetting("icons_v5", "1");
+}
 // разово (logos_v1): загруженные в админке квадратные картинки номинантов показываем как круглые логотипы
 if (getSetting("logos_v1", "") !== "1") {
   for (const n of q("SELECT id, img FROM nominees WHERE img<>'' AND img NOT LIKE '/%' AND img_type='portrait'").all()) {

@@ -127,6 +127,7 @@
     if (loggedIn()) h += '<button class="who" type="button" id="accBtn" title="Аккаунт: ' + esc(S.me.name) + '"><b>' + esc(S.me.name) + '</b></button><button class="btn btn-sm" type="button" id="logout">Выйти</button>';
     else h += '<button class="btn btn-sm btn-main" type="button" id="loginBtn">Войти</button>';
     $("#acc").innerHTML = h;
+    var tgh = $("#tgHdr"); if (tgh) { tgh.hidden = !S.links.tg; if (S.links.tg) tgh.href = S.links.tg; } // Telegram-канал премии рядом с «Войти»
     $("#socFoot").innerHTML = socials();
   }
 

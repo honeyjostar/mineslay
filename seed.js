@@ -68,7 +68,7 @@ module.exports = {
     results_public: "0",        // 1 — показать победителей на сайте
     event_at: "2026-12-17T14:17:17.000Z", // 17 декабря 2026, 17:17:17 по Москве
     event_title: "Церемония MineSlay",
-    stream_url: "", support_url: "", tg_url: "", vk_url: "", yt_url: "https://www.youtube.com/@Divain7",
+    stream_url: "", support_url: "", tg_url: "https://t.me/+q_UnnwZfh4k4Mzhi", vk_url: "", yt_url: "https://www.youtube.com/@Divain7",
     giveaway: { on: true, title: "Выиграй приз от MineSlay", text: "Войди на сайт и участвуй в розыгрыше. Победителя выберем случайно в день церемонии.", prize: "Лицензия Minecraft" },
     about_slides: [
       { title: "Что такое MineSlay", text: "Новогодняя премия Minecraft-сообщества. Лучших игроков, ютуберов, серверы и самые громкие моменты года выбирают зрители." },

@@ -230,6 +230,11 @@ if (getSetting("icons_v2", "") !== "1") {
   }));
   setSetting("icons_v2", "1");
 }
+// разово (tg_v1): Telegram-канал премии (значок в шапке рядом с «Войти» и в подвале; меняется в админке → «Сайт»)
+if (getSetting("tg_v1", "") !== "1") {
+  if (!getSetting("tg_url", "")) setSetting("tg_url", "https://t.me/+q_UnnwZfh4k4Mzhi");
+  setSetting("tg_v1", "1");
+}
 // разово (icons_v3): у «Настоящего Тиктокера» — кубок с нотой вместо пиксельной плёнки
 if (getSetting("icons_v3", "") !== "1") {
   q("UPDATE nominations SET icon='/noms/tiktok.webp' WHERE title LIKE '%иктокер%' AND icon NOT LIKE '%/%'").run();

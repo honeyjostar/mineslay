@@ -661,13 +661,14 @@ const codeHash = (email, code) => crypto.createHash("sha256").update(email + ":"
 const EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i;
 // Одна почта = один аккаунт. Gmail не различает точки и «+приписку» (a.b+1@gmail.com = ab@gmail.com),
 // Яндекс — домены ya.ru/yandex.* и точку/дефис. Без этого один ящик даёт сколько угодно аккаунтов для накрутки.
-const YANDEX_DOMAINS = new Set(["yandex.ru", "ya.ru", "yandex.com", "yandex.by", "yandex.kz", "yandex.ua", "yandex.uz", "narod.ru"]);
+// (список доменов — внутри функции: разовые правки при запуске вызывают её раньше, чем доходит до этой строки)
 function canonEmail(e) {
+  const YANDEX_DOMAINS = ["yandex.ru", "ya.ru", "yandex.com", "yandex.by", "yandex.kz", "yandex.ua", "yandex.uz", "narod.ru"];
   e = String(e || "").trim().toLowerCase();
   const at = e.lastIndexOf("@"); if (at < 1) return e;
   let local = e.slice(0, at).split("+")[0], dom = e.slice(at + 1);
   if (dom === "gmail.com" || dom === "googlemail.com") { local = local.replace(/\./g, ""); dom = "gmail.com"; }
-  if (YANDEX_DOMAINS.has(dom)) { local = local.replace(/\./g, "-"); dom = "yandex.ru"; }
+  if (YANDEX_DOMAINS.includes(dom)) { local = local.replace(/\./g, "-"); dom = "yandex.ru"; }
   return local + "@" + dom;
 }
 // одноразовые почты (временные ящики на 10 минут) — для голосования не годятся

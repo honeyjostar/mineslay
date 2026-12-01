@@ -305,6 +305,14 @@
   function kdStrip(where, title, sub) {
     return '<div class="kd-strip">' + kdQr(where) + '<div class="kd-txt"><span class="kd-tag">Kadro</span><b>' + esc(title || KADRO.slogan) + "</b><small>" + esc(sub || KADRO.sub) + "</small>" + kdLinks(where) + "</div></div>";
   }
+  // «Скачать Kadro»: страница релиза открывается в новой вкладке, а установщик сразу начинает скачиваться
+  var KADRO_DL = "https://github.com/honeyjostar/kadro/releases/latest/download/Kadro-Web-Setup.exe";
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest('a[href*="github.com/honeyjostar/kadro/releases"]');
+    if (!a || e.defaultPrevented || e.button) return;
+    setTimeout(function () { location.href = KADRO_DL; }, 250); // файл отдаётся как загрузка — сайт остаётся на месте
+    if (!a.hasAttribute("data-kdc")) try { navigator.sendBeacon("/api/promo", new Blob([JSON.stringify({ where: "sponsor" })], { type: "application/json" })); } catch (er) {}
+  });
   document.addEventListener("click", function (e) {
     var a = e.target.closest("[data-kdc]"); if (!a) return;
     try { navigator.sendBeacon("/api/promo", new Blob([JSON.stringify({ where: a.getAttribute("data-kdc") })], { type: "application/json" })); } catch (er) {}

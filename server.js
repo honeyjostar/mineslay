@@ -230,6 +230,18 @@ if (getSetting("icons_v2", "") !== "1") {
   }));
   setSetting("icons_v2", "1");
 }
+// разово (email_canon_v1): почтовые аккаунты — к каноническому адресу (a.b+1@gmail.com -> ab@gmail.com).
+// Если у одного ящика уже несколько аккаунтов — их не сливаем, а пишем в консоль: проверь их во вкладке «Проверка голосов».
+if (getSetting("email_canon_v1", "") !== "1") {
+  const seen = {};
+  q("SELECT provider, pid, user_id FROM identities WHERE provider='email' ORDER BY user_id").all().forEach(r => {
+    const c = canonEmail(r.pid);
+    if (seen[c]) { console.warn(`! Почта ${c}: несколько аккаунтов (#${seen[c]} и #${r.user_id}) — возможная накрутка`); return; }
+    seen[c] = r.user_id;
+    if (c !== r.pid && !q("SELECT 1 FROM identities WHERE provider='email' AND pid=?").get(c)) q("UPDATE identities SET pid=? WHERE provider='email' AND pid=?").run(c, r.pid);
+  });
+  setSetting("email_canon_v1", "1");
+}
 // разово (tg_v1): Telegram-канал премии (значок в шапке рядом с «Войти» и в подвале; меняется в админке → «Сайт»)
 if (getSetting("tg_v1", "") !== "1") {
   if (!getSetting("tg_url", "")) setSetting("tg_url", "https://t.me/+q_UnnwZfh4k4Mzhi");
@@ -628,18 +640,41 @@ function sendMail(to, subject, html) {
 }
 const codeHash = (email, code) => crypto.createHash("sha256").update(email + ":" + code + ":" + (BOT_TOKEN || ADMIN_PASSWORD || "mineslay")).digest("hex");
 const EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i;
+// Одна почта = один аккаунт. Gmail не различает точки и «+приписку» (a.b+1@gmail.com = ab@gmail.com),
+// Яндекс — домены ya.ru/yandex.* и точку/дефис. Без этого один ящик даёт сколько угодно аккаунтов для накрутки.
+const YANDEX_DOMAINS = new Set(["yandex.ru", "ya.ru", "yandex.com", "yandex.by", "yandex.kz", "yandex.ua", "yandex.uz", "narod.ru"]);
+function canonEmail(e) {
+  e = String(e || "").trim().toLowerCase();
+  const at = e.lastIndexOf("@"); if (at < 1) return e;
+  let local = e.slice(0, at).split("+")[0], dom = e.slice(at + 1);
+  if (dom === "gmail.com" || dom === "googlemail.com") { local = local.replace(/\./g, ""); dom = "gmail.com"; }
+  if (YANDEX_DOMAINS.has(dom)) { local = local.replace(/\./g, "-"); dom = "yandex.ru"; }
+  return local + "@" + dom;
+}
+// одноразовые почты (временные ящики на 10 минут) — для голосования не годятся
+const DISPOSABLE = new Set(("mailinator.com guerrillamail.com guerrillamail.net guerrillamail.org guerrillamailblock.com sharklasers.com grr.la pokemail.net spam4.me " +
+  "10minutemail.com 10minutemail.net 10minemail.com temp-mail.org temp-mail.io tempmail.com tempmail.net tempmail.plus tempmailo.com tempm.com tempr.email " +
+  "yopmail.com yopmail.net yopmail.fr cool.fr.nf jetable.fr.nf trashmail.com trashmail.de trashmail.net dispostable.com maildrop.cc getnada.com nada.email " +
+  "mohmal.com emailondeck.com fakeinbox.com mintemail.com mytemp.email throwawaymail.com tempinbox.com mailnesia.com mail.tm mail.gw dropmail.me " +
+  "1secmail.com 1secmail.org 1secmail.net emlpro.com emltmp.com emlhub.com spamgourmet.com burnermail.io inboxkitten.com tmpmail.org tmpmail.net " +
+  "minuteinbox.com crazymailing.com discard.email mailpoof.com emailfake.com generator.email fexpost.com fextemp.com byom.de mailcatch.com " +
+  "tempail.com tempmailaddress.com moakt.com tmail.ws tmails.net harakirimail.com mailforspam.com spambox.us anonbox.net 33mail.com " +
+  "tempmail.dev tempmail.lol internxt.com emailtemporanea.net correotemporal.org").split(" "));
+const isDisposable = (e) => { const d = String(e).slice(String(e).lastIndexOf("@") + 1).toLowerCase(); return DISPOSABLE.has(d) || [...DISPOSABLE].some(x => d.endsWith("." + x)); };
 
 app.post("/api/auth/email/start", limit("email", 8, 900e3), async (req, res) => {
   if (!EMAIL_ON) return res.status(404).json({ error: "Вход по почте выключен" });
   const email = str(req.body.email, 254).toLowerCase();
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Проверь адрес почты" });
+  if (isDisposable(email)) return res.status(400).json({ error: "Одноразовая почта не подходит — используй свой обычный ящик" });
   if (CAPTCHA_ON && !(await verifyCaptcha(req.body.captcha, req.ip))) return res.status(400).json({ error: "Пройди капчу ещё раз", captchaFail: true });
-  const prev = q("SELECT sent_at FROM email_codes WHERE email=?").get(email);
+  const key = canonEmail(email);
+  const prev = q("SELECT sent_at FROM email_codes WHERE email=?").get(key);
   if (prev && now() - prev.sent_at < 60e3) return res.status(429).json({ error: "Код уже отправлен. Повторить можно через минуту." });
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
   q(`INSERT INTO email_codes(email,code_hash,expires,attempts,sent_at) VALUES(?,?,?,0,?)
      ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires, attempts=0, sent_at=excluded.sent_at`)
-    .run(email, codeHash(email, code), now() + 10 * 60e3, now());
+    .run(key, codeHash(key, code), now() + 10 * 60e3, now());
   try {
     await sendMail(email, `Код входа MineSlay: ${code}`,
       `<div style="font-family:Arial,sans-serif;font-size:16px"><p>Твой код для входа на MineSlay:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px">${code}</p><p>Код действует 10 минут. Если это был не ты — просто проигнорируй письмо.</p></div>`);
@@ -647,20 +682,20 @@ app.post("/api/auth/email/start", limit("email", 8, 900e3), async (req, res) => 
     res.json(!SMTP.host && DEV_LOGIN ? { ok: true, devCode: code } : { ok: true });
   } catch (e) {
     console.error("[почта] не отправилось:", e.message);
-    q("DELETE FROM email_codes WHERE email=?").run(email);
+    q("DELETE FROM email_codes WHERE email=?").run(key);
     res.status(502).json({ error: "Не получилось отправить письмо. Попробуй позже." });
   }
 });
 
 app.post("/api/auth/email/verify", limit("email-verify", 30, 900e3), (req, res) => {
-  const email = str(req.body.email, 254).toLowerCase(), code = str(req.body.code, 6).replace(/\D/g, "");
-  const row = q("SELECT * FROM email_codes WHERE email=?").get(email);
+  const email = str(req.body.email, 254).toLowerCase(), code = str(req.body.code, 6).replace(/\D/g, ""), key = canonEmail(email);
+  const row = q("SELECT * FROM email_codes WHERE email=?").get(key);
   if (!row || row.expires < now()) return res.status(400).json({ error: "Код устарел. Запроси новый." });
   if (row.attempts >= 5) return res.status(429).json({ error: "Слишком много попыток. Запроси новый код." });
-  const ok = code.length === 6 && crypto.timingSafeEqual(Buffer.from(codeHash(email, code)), Buffer.from(row.code_hash));
-  if (!ok) { q("UPDATE email_codes SET attempts=attempts+1 WHERE email=?").run(email); return res.status(400).json({ error: "Неверный код" }); }
-  q("DELETE FROM email_codes WHERE email=?").run(email);
-  const uid = loginIdentity("email", email, email.split("@")[0], "");
+  const ok = code.length === 6 && crypto.timingSafeEqual(Buffer.from(codeHash(key, code)), Buffer.from(row.code_hash));
+  if (!ok) { q("UPDATE email_codes SET attempts=attempts+1 WHERE email=?").run(key); return res.status(400).json({ error: "Неверный код" }); }
+  q("DELETE FROM email_codes WHERE email=?").run(key);
+  const uid = loginIdentity("email", key, email.split("@")[0], "");
   q("UPDATE users SET email=? WHERE id=? AND email=''").run(email, uid);
   startSession(res, uid, false);
   // капчу человек уже прошёл при запросе кода
@@ -690,40 +725,43 @@ app.post("/api/auth/register/start", limit("reg", 6, 900e3), async (req, res) =>
   const name = str(req.body.name, 24), email = str(req.body.email, 254).toLowerCase(), pass = String(req.body.password || "");
   if (!NICK_RE.test(name)) return res.status(400).json({ error: "Ник: 3–24 символа, буквы, цифры и _" });
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Проверь адрес почты" });
+  if (isDisposable(email)) return res.status(400).json({ error: "Одноразовая почта не подходит — используй свой обычный ящик" });
+  const key = canonEmail(email);
   if (pass.length < 8 || pass.length > 128) return res.status(400).json({ error: "Пароль — от 8 символов" });
   if (req.body.consent !== true) return res.status(400).json({ error: "Нужно согласие на обработку персональных данных" });
   if (CAPTCHA_ON && !(await verifyCaptcha(req.body.captcha, req.ip))) return res.status(400).json({ error: "Пройди капчу ещё раз", captchaFail: true });
-  if (q("SELECT 1 FROM users WHERE email=? AND pass_hash<>''").get(email)) return res.status(409).json({ error: "Эта почта уже зарегистрирована. Войди или восстанови доступ кодом." });
+  if (q("SELECT 1 FROM users WHERE email=? AND pass_hash<>''").get(email) ||
+      q("SELECT 1 FROM identities i JOIN users u ON u.id=i.user_id WHERE i.provider='email' AND i.pid=? AND u.pass_hash<>''").get(key)) return res.status(409).json({ error: "Эта почта уже зарегистрирована. Войди или восстанови доступ кодом." });
   if (isAdminLogin(name) || nickTaken(name.toLowerCase(), email)) return res.status(409).json({ error: "Такой ник уже занят" });
-  const prev = q("SELECT sent_at FROM reg_pending WHERE email=?").get(email);
+  const prev = q("SELECT sent_at FROM reg_pending WHERE email=?").get(key);
   if (prev && now() - prev.sent_at < 60e3) return res.status(429).json({ error: "Код уже отправлен. Повторить можно через минуту." });
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
   q(`INSERT INTO reg_pending(email,name,pass_hash,code_hash,expires,attempts,sent_at) VALUES(?,?,?,?,?,0,?)
      ON CONFLICT(email) DO UPDATE SET name=excluded.name, pass_hash=excluded.pass_hash, code_hash=excluded.code_hash,
      expires=excluded.expires, attempts=0, sent_at=excluded.sent_at`)
-    .run(email, name, hashPass(pass), codeHash(email, code), now() + 15 * 60e3, now());
+    .run(key, name, hashPass(pass), codeHash(key, code), now() + 15 * 60e3, now());
   try {
     await sendMail(email, `Код подтверждения MineSlay: ${code}`,
       `<div style="font-family:Arial,sans-serif;font-size:16px"><p>Привет, ${name.replace(/[<>&]/g, "")}! Подтверди регистрацию на MineSlay:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px">${code}</p><p>Код действует 15 минут. Если ты не регистрировался — просто проигнорируй письмо.</p></div>`);
     res.json(!SMTP.host && DEV_LOGIN ? { ok: true, devCode: code } : { ok: true });
   } catch (e) {
     console.error("[почта] не отправилось:", e.message);
-    q("DELETE FROM reg_pending WHERE email=?").run(email);
+    q("DELETE FROM reg_pending WHERE email=?").run(key);
     res.status(502).json({ error: "Не получилось отправить письмо. Попробуй позже." });
   }
 });
 
 app.post("/api/auth/register/verify", limit("reg-verify", 30, 900e3), (req, res) => {
-  const email = str(req.body.email, 254).toLowerCase(), code = str(req.body.code, 6).replace(/\D/g, "");
-  const r = q("SELECT * FROM reg_pending WHERE email=?").get(email);
+  const email = str(req.body.email, 254).toLowerCase(), code = str(req.body.code, 6).replace(/\D/g, ""), key = canonEmail(email);
+  const r = q("SELECT * FROM reg_pending WHERE email=?").get(key);
   if (!r || r.expires < now()) return res.status(400).json({ error: "Код устарел. Зарегистрируйся ещё раз." });
   if (r.attempts >= 5) return res.status(429).json({ error: "Слишком много попыток. Запроси новый код." });
-  const ok = code.length === 6 && crypto.timingSafeEqual(Buffer.from(codeHash(email, code)), Buffer.from(r.code_hash));
-  if (!ok) { q("UPDATE reg_pending SET attempts=attempts+1 WHERE email=?").run(email); return res.status(400).json({ error: "Неверный код" }); }
+  const ok = code.length === 6 && crypto.timingSafeEqual(Buffer.from(codeHash(key, code)), Buffer.from(r.code_hash));
+  if (!ok) { q("UPDATE reg_pending SET attempts=attempts+1 WHERE email=?").run(key); return res.status(400).json({ error: "Неверный код" }); }
   if (nickTaken(r.name.toLowerCase(), email)) return res.status(409).json({ error: "Пока ты подтверждал, ник заняли. Выбери другой." });
-  q("DELETE FROM reg_pending WHERE email=?").run(email);
+  q("DELETE FROM reg_pending WHERE email=?").run(key);
   // если человек уже входил по коду на эту почту — дописываем пароль в тот же аккаунт
-  const uid = loginIdentity("email", email, r.name, "");
+  const uid = loginIdentity("email", key, r.name, "");
   q("UPDATE users SET name=?, email=?, nick_lc=?, pass_hash=?, consent_at=CASE WHEN consent_at=0 THEN ? ELSE consent_at END WHERE id=?").run(r.name, email, r.name.toLowerCase(), r.pass_hash, now(), uid);
   startSession(res, uid, false);
   if (CAPTCHA_ON) q("UPDATE sessions SET captcha_until=? WHERE user_id=? AND captcha_until=0").run(now() + 12 * 3600e3, uid);
@@ -735,7 +773,7 @@ app.post("/api/auth/password", limit("pass", 10, 600e3), (req, res) => {
   const login = str(req.body.login, 254).toLowerCase(), pass = String(req.body.password || "").slice(0, 128);
   if (!login || !pass) return res.status(400).json({ error: "Введи почту или ник и пароль" });
   if (isAdminLogin(login)) return adminLoginDo(req, res, login, pass); // скрытый вход админа через обычную форму
-  const u = q("SELECT id, pass_hash FROM users WHERE pass_hash<>'' AND (email=? OR nick_lc=?)").get(login, login);
+  const u = q("SELECT id, pass_hash FROM users WHERE pass_hash<>'' AND (email=? OR nick_lc=? OR id IN (SELECT user_id FROM identities WHERE provider='email' AND pid=?))").get(login, login, canonEmail(login));
   // хэшируем даже для несуществующего аккаунта, чтобы по времени ответа нельзя было угадать почту
   const good = checkPass(pass, u ? u.pass_hash : "scrypt$00$00") && !!u;
   if (!good) return res.status(400).json({ error: "Неверная почта/ник или пароль" });
@@ -854,7 +892,7 @@ const ADMIN_MAX_FAILS = 10;
 const isLocal = (ip) => /^(::1|127\.|::ffff:127\.)/.test(ip || "");
 const adminBanned = (ip) => !isLocal(ip) && !!(q("SELECT banned FROM admin_bans WHERE ip=?").get(ip) || {}).banned;
 function adminFail(ip, login) {
-  if (isLocal(ip)) return 0;
+  if (isLocal(ip)) return ADMIN_MAX_FAILS; // с самого ноутбука не блокируем
   q("INSERT INTO admin_bans(ip,fails,last_at,last_login) VALUES(?,1,?,?) ON CONFLICT(ip) DO UPDATE SET fails=fails+1, last_at=excluded.last_at, last_login=excluded.last_login").run(ip, now(), String(login).slice(0, 32));
   const r = q("SELECT fails FROM admin_bans WHERE ip=?").get(ip);
   if (r.fails >= ADMIN_MAX_FAILS) { q("UPDATE admin_bans SET banned=1 WHERE ip=?").run(ip); console.log(`[админка] адрес ${ip} заблокирован навсегда после ${r.fails} ошибок`); }
@@ -1562,7 +1600,9 @@ app.use("/api", (req, res) => res.status(404).json({ error: "Нет такого
 const ASSETS_URL = (process.env.ASSETS_URL || "").replace(/\/$/, "");
 if (/^https:\/\//.test(ASSETS_URL)) app.get(/^\/(video|audio)\/[\w.-]+$/, (req, res) => res.redirect(302, ASSETS_URL + req.path));
 app.use("/uploads", express.static(UPLOADS, { maxAge: "30d", immutable: true }));
-app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "public", "admin.html")));
+// Код админки (admin.html, admin.js) видит только вошедший админ; остальным — отдельная форма входа без кода админки
+app.get(["/admin", "/admin/"], (req, res) => { res.setHeader("Cache-Control", "no-store"); res.sendFile(req.isAdmin ? path.join(__dirname, "public", "admin.html") : path.join(__dirname, "admin-login.html")); });
+app.get(["/admin.js", "/admin.html"], (req, res, next) => { if (!req.isAdmin) return res.status(404).type("text").send("Not found"); res.setHeader("Cache-Control", "no-store"); next(); });
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
 
 app.use((err, req, res, next) => {

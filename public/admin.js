@@ -47,7 +47,7 @@
 
   function load() {
     return api("GET", "/api/admin/overview").then(function (r) {
-      if (r.status === 403) { $("#out").hidden = true; return loginView(); }
+      if (r.status === 403) { location.replace("/admin"); return; } // вход — на отдельной странице, код админки без входа не отдаётся
       if (!r.ok) { app.innerHTML = '<p class="err">' + esc(r.data.error || "Ошибка загрузки") + "</p>"; return; }
       D = r.data; $("#out").hidden = false; $("#who").textContent = "Вы: " + (D.adminName || "админ"); render();
     });

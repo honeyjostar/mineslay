@@ -244,7 +244,39 @@
     });
   }
 
+  function ownerPanel() {
+    if (!D.isOwner) return;
+    var box = document.createElement("div"); box.className = "box"; box.id = "ownerBox"; box.style.boxShadow = "inset 0 0 0 3px var(--gold)";
+    $("#pane").insertBefore(box, $("#pane").firstChild);
+    api("GET", "/api/admin/owner").then(function (r) {
+      if (!r.ok) { box.remove(); return; }
+      var o = r.data;
+      box.innerHTML = '<div class="sub-h" style="margin-top:0">👑 Панель владельца</div>' +
+        '<p class="muted" style="margin-top:0">Видишь только ты (логин владельца). Отключённый админ не может войти, его открытая админка закрывается сразу.</p>' +
+        '<table><thead><tr><th>Логин</th><th>Имя</th><th>Сейчас в админке</th><th>Вход</th></tr></thead><tbody>' + o.admins.map(function (a) {
+          return "<tr><td><b>" + esc(a.login) + "</b></td><td>" + esc(a.title) + (a.owner ? " (ты)" : "") + "</td><td>" + a.online + "</td><td>" +
+            (a.owner ? '<span class="pill approved">владелец</span>' : '<button class="btn btn-sm ' + (a.disabled ? "btn-gold" : "btn-red") + '" type="button" data-own="' + esc(a.login) + '" data-dis="' + (a.disabled ? 0 : 1) + '">' + (a.disabled ? "Включить вход" : "Отключить вход") + "</button>" + (a.disabled ? ' <span class="pill rejected">отключён</span>' : "")) + "</td></tr>";
+        }).join("") + "</tbody></table>" +
+        '<p style="margin:12px 0 6px">Админы через обычные аккаунты (галочка «админ» или почта в настройках): <b>' + (o.userAdminsOff ? "выключены" : "включены") + "</b>" +
+        (o.userAdmins.length ? " · с галочкой: " + o.userAdmins.map(function (u) { return esc(u.name); }).join(", ") : "") + "</p>" +
+        '<div class="row"><button class="btn btn-red btn-sm" type="button" id="ownKick">Выкинуть всех из админки, кроме меня (' + o.sessions + ")</button>" +
+        '<button class="btn btn-sm" type="button" id="ownUA">' + (o.userAdminsOff ? "Разрешить админов через аккаунты" : "Запретить админов через аккаунты") + "</button></div>";
+      $$("[data-own]", box).forEach(function (b) {
+        b.onclick = function () {
+          var dis = b.getAttribute("data-dis") === "1";
+          if (dis && !confirm("Отключить вход в админку для " + b.getAttribute("data-own") + "? Его открытая админка закроется.")) return;
+          api("POST", "/api/admin/owner/admin", { login: b.getAttribute("data-own"), disabled: dis }).then(function (x) { toast(x.ok ? (dis ? "Вход отключён" : "Вход включён") : (x.data.error || "Ошибка"), !x.ok); renderJury(); });
+        };
+      });
+      $("#ownKick", box).onclick = function () {
+        if (!confirm("Выкинуть из админки всех, кроме тебя, и снять галочки «админ» у аккаунтов?")) return;
+        api("POST", "/api/admin/owner/kick", {}).then(function (x) { toast(x.ok ? "Выкинуто сессий: " + x.data.sessions + ", снято прав: " + x.data.users : "Ошибка", !x.ok); renderJury(); });
+      };
+      $("#ownUA", box).onclick = function () { api("POST", "/api/admin/owner/user-admins", { off: !o.userAdminsOff }).then(function () { renderJury(); }); };
+    });
+  }
   function renderJury() {
+    setTimeout(ownerPanel, 0);
     $("#pane").innerHTML = '<p class="muted">Найди человека по имени, нику или почте и отметь его как жюри или админа. Его голоса будут считаться отдельно (вес — во вкладке «Этапы и итоги»). Человек должен хотя бы раз войти на сайт.</p>' +
       '<div class="row" style="margin-bottom:12px"><div><input id="jq" placeholder="Имя, ник или почта" value="' + esc(juryQ) + '"></div><button class="btn btn-main" type="button" id="jgo">Найти</button></div><div id="jlist" class="box scroll"><p class="muted">Загрузка…</p></div>';
     function find() {

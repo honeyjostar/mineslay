@@ -121,6 +121,7 @@ function addCol(table, col, def) {
 addCol("users", "via", "TEXT DEFAULT ''");
 addCol("sessions", "captcha_until", "INTEGER DEFAULT 0");
 addCol("sessions", "admin_name", "TEXT DEFAULT ''");
+addCol("sessions", "owner", "INTEGER DEFAULT 0"); // вход владельца (логин из OWNER_LOGIN, по умолчанию 11111)
 addCol("users", "consent_at", "INTEGER DEFAULT 0"); // когда дано согласие на обработку ПД
 db.exec("CREATE TABLE IF NOT EXISTS admin_bans(ip TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, banned INTEGER DEFAULT 0, last_at INTEGER DEFAULT 0, last_login TEXT DEFAULT '')");
 addCol("users", "jury", "INTEGER DEFAULT 0");
@@ -288,6 +289,24 @@ if (getSetting("gw_tasks_v1", "") !== "1") {
   setSetting("giveaway", JSON.stringify(gw));
   setSetting("gw_tasks_v1", "1");
 }
+// разово (lockdown_v1): все открытые админки закрываются (войти заново по своему паролю), права админа,
+// выданные обычным аккаунтам, снимаются. Логины 11111 и 22222 работают как раньше.
+if (getSetting("lockdown_v1", "") !== "1") {
+  q("DELETE FROM sessions WHERE admin=1").run();
+  q("UPDATE users SET admin=0 WHERE admin=1").run();
+  setSetting("user_admins_off", "1");
+  setSetting("lockdown_v1", "1");
+}
+// Kadro: запоминаем его id (по нему замок и первое место); если спонсора нет — создаём заново
+{
+  let k = Number(getSetting("kadro_id", "0"));
+  if (!k || !q("SELECT 1 FROM sponsors WHERE id=?").get(k)) {
+    const f = q("SELECT id FROM sponsors WHERE name LIKE '%kadro%' OR url LIKE '%honeyjostar/kadro%' ORDER BY id").get();
+    k = f ? f.id : Number(q("INSERT INTO sponsors(name,descr,url,tg,check_sub,sort,img,banner) VALUES(?,?,?,?,?,?,?,?)")
+      .run("Kadro", "Бесплатный видеоредактор — на нём монтируют номинанты MineSlay.", "https://github.com/honeyjostar/kadro/releases/latest", "@kadroOffical", 1, 0, "/sponsors/kadro-logo.webp", "/sponsors/kadro-top.webp").lastInsertRowid);
+    setSetting("kadro_id", String(k));
+  }
+}
 // разово (logos_v1): загруженные в админке квадратные картинки номинантов показываем как круглые логотипы
 if (getSetting("logos_v1", "") !== "1") {
   for (const n of q("SELECT id, img FROM nominees WHERE img<>'' AND img NOT LIKE '/%' AND img_type='portrait'").all()) {
@@ -386,25 +405,27 @@ function cookies(req) {
   (req.headers.cookie || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
   return out;
 }
-function startSession(res, userId, admin, adminName) {
+function startSession(res, userId, admin, adminName, owner) {
   const token = crypto.randomBytes(32).toString("hex");
   const days = userId ? 60 : 14; // вход только по паролю админки живёт 2 недели
-  q("INSERT INTO sessions(token,user_id,admin,expires,admin_name) VALUES(?,?,?,?,?)").run(token, userId, admin ? 1 : 0, now() + days * 864e5, adminName || "");
+  q("INSERT INTO sessions(token,user_id,admin,expires,admin_name,owner) VALUES(?,?,?,?,?,?)").run(token, userId, admin ? 1 : 0, now() + days * 864e5, adminName || "", owner ? 1 : 0);
   res.append("Set-Cookie", `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86400}${PROD ? "; Secure" : ""}`);
 }
 app.use((req, res, next) => {
   const sid = cookies(req).sid;
-  req.user = null; req.isAdmin = false; req.sid = null; req.captchaOk = !CAPTCHA_ON;
+  req.user = null; req.isAdmin = false; req.isOwner = false; req.sid = null; req.captchaOk = !CAPTCHA_ON;
   if (sid) {
     const s = q("SELECT * FROM sessions WHERE token=? AND expires>?").get(sid, now());
     if (s) {
       req.sid = sid;
-      req.isAdmin = !!s.admin; req.adminName = s.admin_name || "";
+      req.isAdmin = !!s.admin; req.adminName = s.admin_name || ""; req.isOwner = !!(s.admin && s.owner);
       req.captchaOk = !CAPTCHA_ON || (s.captcha_until || 0) > now();
       if (s.user_id) {
         req.user = q("SELECT * FROM users WHERE id=?").get(s.user_id) || null;
-        if (req.user && req.user.tg_id && ADMIN_TG_IDS.includes(String(req.user.tg_id))) req.isAdmin = true;
-        if (req.user && (req.user.admin || (req.user.email && ADMIN_EMAILS.includes(req.user.email)))) req.isAdmin = true;
+        if (getSetting("user_admins_off", "0") !== "1") { // владелец может выключить админку через обычные аккаунты
+          if (req.user && req.user.tg_id && ADMIN_TG_IDS.includes(String(req.user.tg_id))) req.isAdmin = true;
+          if (req.user && (req.user.admin || (req.user.email && ADMIN_EMAILS.includes(req.user.email)))) req.isAdmin = true;
+        }
         if (req.isAdmin && !req.adminName && req.user) req.adminName = req.user.name || "";
       }
     }
@@ -513,7 +534,7 @@ function publicState(req) {
   const groups = q("SELECT * FROM groups_ ORDER BY sort,id").all();
   const noms = q("SELECT * FROM nominations ORDER BY sort,id").all();
   const nees = q("SELECT * FROM nominees ORDER BY sort,id").all();
-  const sponsors = q("SELECT id,name,descr,url,tg,check_sub,img,banner FROM sponsors ORDER BY sort,id").all();
+  const sponsors = kadroFirst(q("SELECT id,name,descr,url,tg,check_sub,img,banner FROM sponsors ORDER BY sort,id").all());
   const myVotes = {};
   const stage = stageNow();
   if (req.user) q("SELECT nomination_id,nominee_id FROM votes WHERE user_id=? AND stage=?").all(req.user.id, stage).forEach(v => myVotes[v.nomination_id] = v.nominee_id);
@@ -969,6 +990,11 @@ function adminCheck(login, pass) {
   return ADMIN_PASSWORD && sameSecret(pass, ADMIN_PASSWORD) ? "Админ" : null;
 }
 const isAdminLogin = (login) => ADMIN_USERS.some(x => x.name.toLowerCase() === String(login || "").trim().toLowerCase());
+// Владелец сайта: только он управляет другими админами и закреплённым Kadro
+const OWNER_LOGIN = String(process.env.OWNER_LOGIN || "11111").trim().toLowerCase();
+const disabledAdmins = () => { try { return (JSON.parse(getSetting("admins_disabled", "[]")) || []).map(x => String(x).toLowerCase()); } catch { return []; } };
+const kadroId = () => int(getSetting("kadro_id", "0"));
+function kadroFirst(list) { const k = kadroId(); return list.filter(x => x.id === k).concat(list.filter(x => x.id !== k)); }
 function adminLoginDo(req, res, login, pass) {
   if (adminBanned(req.ip)) { console.log(`[админка] попытка с заблокированного адреса ${req.ip}`); return res.status(403).json({ error: "Вход в админку с этого адреса заблокирован" }); }
   if (!ADMIN_USERS.length && !ADMIN_PASSWORD) return res.status(403).json({ error: "Вход в админку не настроен — запусти MineSlay.bat на сервере" });
@@ -979,10 +1005,15 @@ function adminLoginDo(req, res, login, pass) {
     // пауза, чтобы подбор шёл медленно
     return setTimeout(() => res.status(403).json({ error: left ? "Неверный логин или пароль" : "Вход в админку с этого адреса заблокирован" }), 1500);
   }
+  const lc = String(login || "").trim().toLowerCase(), owner = lc === OWNER_LOGIN;
+  if (!owner && disabledAdmins().includes(lc)) {
+    console.log(`[админка] вход отключённого аккаунта «${lc}» с ${req.ip}`);
+    return res.status(403).json({ error: "Вход в админку для этого аккаунта временно отключён владельцем сайта" });
+  }
   q("UPDATE admin_bans SET fails=0 WHERE ip=? AND banned=0").run(req.ip);
-  console.log(`[админка] вход: ${who} с ${req.ip}`);
-  if (req.sid) q("UPDATE sessions SET admin=1, admin_name=? WHERE token=?").run(who, req.sid);
-  else startSession(res, null, true, who);
+  console.log(`[админка] вход: ${who}${owner ? " (владелец)" : ""} с ${req.ip}`);
+  if (req.sid) q("UPDATE sessions SET admin=1, admin_name=?, owner=? WHERE token=?").run(who, owner ? 1 : 0, req.sid);
+  else startSession(res, null, true, who, owner);
   res.json({ ok: true, name: who, admin: true });
 }
 app.post("/api/admin/login", limit("admin", 20, 900e3), (req, res) => adminLoginDo(req, res, req.body.login, String(req.body.password || "").slice(0, 128)));
@@ -1052,6 +1083,9 @@ function logLabel(req) {
   if (p === "/skins/fetch-all") return "Подтянуты скины всем без картинки";
   if (p === "/default-figure") return "Изменена фигурка по умолчанию";
   if (p === "/backup") return "Сделана резервная копия базы";
+  if (p === "/owner/admin") return `Владелец: вход в админку для ${short(b.login)} — ${b.disabled ? "отключён" : "включён"}`;
+  if (p === "/owner/kick") return "Владелец: выкинул всех из админки и снял выданные права";
+  if (p === "/owner/user-admins") return `Владелец: админы через аккаунты — ${b.off ? "запрещены" : "разрешены"}`;
   if (p === "/reorder") return `Изменён порядок: ${b.kind === "nominations" ? "номинации" : "номинанты"}${b.kind === "nominees" && b.ids && b.ids[0] ? nomOf(b.ids[0]) : ""}`;
   if ((m = p.match(/^\/bans\/(.+)$/))) return `Снят блок входа в админку для ${decodeURIComponent(m[1])}`;
   return `${M} ${p}`;
@@ -1193,7 +1227,8 @@ admin.get("/overview", (req, res) => {
     });
     n.totalVotes = n.nominees.reduce((a, x) => a + x.votes + x.jury, 0);
   }));
-  st.sponsorsFull = q("SELECT * FROM sponsors ORDER BY sort,id").all().map(s => ({ ...s, imgUrl: imgUrl(s.img), bannerUrl: s.banner ? imgUrl(s.banner) : "", locked: /kadro/i.test(s.name + " " + s.url) }));
+  st.sponsorsFull = kadroFirst(q("SELECT * FROM sponsors ORDER BY sort,id").all()).map(s => ({ ...s, imgUrl: imgUrl(s.img), bannerUrl: s.banner ? imgUrl(s.banner) : "", locked: s.id === kadroId() && !req.isOwner, kadro: s.id === kadroId() }));
+  st.isOwner = !!req.isOwner;
   st.suggestions = q(`SELECT s.*, n.title nomination, u.name user_name, u.username user_username, u.via user_via
     FROM suggestions s LEFT JOIN nominations n ON n.id=s.nomination_id LEFT JOIN users u ON u.id=s.user_id
     ORDER BY s.status='new' DESC, s.created_at DESC LIMIT 500`).all();
@@ -1215,6 +1250,34 @@ admin.get("/overview", (req, res) => {
   st.adminName = req.adminName || "Админ"; st.adminLogins = ADMIN_USERS.map(u => u.title);
   res.json(st);
 });
+
+// ---------- панель владельца ----------
+const needOwner = (req, res, next) => req.isOwner ? next() : res.status(403).json({ error: "Только для владельца сайта" });
+admin.get("/owner", needOwner, (req, res) => {
+  const dis = disabledAdmins();
+  res.json({
+    admins: ADMIN_USERS.map(u => ({ login: u.name, title: u.title, owner: u.name.toLowerCase() === OWNER_LOGIN, disabled: dis.includes(u.name.toLowerCase()),
+      online: q("SELECT COUNT(*) c FROM sessions WHERE admin=1 AND admin_name=? AND expires>?").get(u.title, now()).c })),
+    userAdmins: q("SELECT id, name, email FROM users WHERE admin=1").all(),
+    userAdminsOff: getSetting("user_admins_off", "0") === "1",
+    sessions: q("SELECT COUNT(*) c FROM sessions WHERE admin=1 AND owner=0 AND expires>?").get(now()).c
+  });
+});
+admin.post("/owner/admin", needOwner, (req, res) => {
+  const lc = str(req.body.login, 40).toLowerCase();
+  if (!ADMIN_USERS.some(u => u.name.toLowerCase() === lc) || lc === OWNER_LOGIN) return res.status(400).json({ error: "Нет такого админа" });
+  const dis = disabledAdmins().filter(x => x !== lc); if (req.body.disabled) dis.push(lc);
+  setSetting("admins_disabled", JSON.stringify(dis));
+  if (req.body.disabled) { const u = ADMIN_USERS.find(x => x.name.toLowerCase() === lc); q("DELETE FROM sessions WHERE admin=1 AND owner=0 AND admin_name=?").run(u.title); }
+  res.json({ ok: true });
+});
+admin.post("/owner/kick", needOwner, (req, res) => {
+  const n = q("DELETE FROM sessions WHERE admin=1 AND owner=0").run().changes;
+  const u = q("UPDATE users SET admin=0 WHERE admin=1").run().changes;
+  setSetting("user_admins_off", "1");
+  res.json({ ok: true, sessions: n, users: u });
+});
+admin.post("/owner/user-admins", needOwner, (req, res) => { setSetting("user_admins_off", req.body.off ? "1" : "0"); res.json({ ok: true }); });
 
 // Этапы: при переходе в финал двое лучших каждой номинации становятся финалистами
 admin.post("/stage", (req, res) => {
@@ -1249,6 +1312,7 @@ admin.get("/users", (req, res) => {
 });
 // выдать/забрать админку (себя снять нельзя — чтобы случайно не потерять доступ)
 admin.post("/user/:id/admin", (req, res) => {
+  if (!req.isOwner) return res.status(403).json({ error: "Выдавать права админа может только владелец сайта" });
   const id = int(req.params.id);
   if (!req.body.admin && req.user && req.user.id === id) return res.status(400).json({ error: "Себя снять нельзя" });
   q("UPDATE users SET admin=? WHERE id=?").run(req.body.admin ? 1 : 0, id);
@@ -1272,7 +1336,8 @@ admin.post("/site", (req, res) => {
   if (b.giveaway && typeof b.giveaway === "object") {
     const old = jsonSetting("giveaway", {});
     setSetting("giveaway", JSON.stringify({ on: !!b.giveaway.on, title: str(b.giveaway.title, 100), text: str(b.giveaway.text, 600), prize: str(b.giveaway.prize, 200),
-      tasks: Array.isArray(b.giveaway.tasks) ? b.giveaway.tasks.map(int).filter(Boolean).slice(0, 10) : (old.tasks || []) }));
+      tasks: (() => { let t = Array.isArray(b.giveaway.tasks) ? b.giveaway.tasks.map(int).filter(Boolean).slice(0, 10) : (old.tasks || []);
+        const k = kadroId(); if (k && !req.isOwner && (old.tasks || []).includes(k) && !t.includes(k)) t = [k].concat(t); return t; })() }));
   }
   res.json({ ok: true });
 });
@@ -1526,13 +1591,13 @@ function tgName(v) { v = str(v, 64).replace(/^https?:\/\/t\.me\//i, "").replace(
 admin.post("/sponsor", (req, res) => {
   const b = req.body, name = str(b.name, 40);
   if (!name) return res.status(400).json({ error: "Нужно название" });
+  if (!req.isOwner && /kadro|кадро/i.test(name + " " + (b.url || ""))) return res.status(403).json({ error: "Спонсора Kadro может добавить только владелец сайта" });
   const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM sponsors").get().s;
   q("INSERT INTO sponsors(name,descr,url,tg,check_sub,sort) VALUES(?,?,?,?,?,?)").run(name, str(b.descr, 200), safeUrl(b.url), tgName(b.tg), b.check ? 1 : 0, sort);
   res.json({ ok: true });
 });
 // Kadro закреплён разработчиком сайта: из админки не меняется и не удаляется
-const kadroLocked = (id) => { const s = q("SELECT name, url FROM sponsors WHERE id=?").get(int(id)); return !!(s && /kadro/i.test(s.name + " " + s.url)); };
-admin.use("/sponsor/:id", (req, res, next) => kadroLocked(req.params.id) ? res.status(403).json({ error: "Kadro закреплён разработчиком сайта — его нельзя менять или удалять" }) : next());
+admin.use("/sponsor/:id", (req, res, next) => int(req.params.id) === kadroId() && !req.isOwner ? res.status(403).json({ error: "Kadro закреплён разработчиком сайта — его нельзя менять или удалять" }) : next());
 admin.patch("/sponsor/:id", (req, res) => {
   const s = q("SELECT * FROM sponsors WHERE id=?").get(int(req.params.id));
   if (!s) return res.status(404).json({ error: "Нет такого" });

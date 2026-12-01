@@ -307,6 +307,13 @@ if (getSetting("lockdown_v1", "") !== "1") {
     setSetting("kadro_id", String(k));
   }
 }
+// разово (gw_text_v2): в розыгрыше вместо скачивания Kadro — подписка на ТГК Kadro
+if (getSetting("gw_text_v2", "") !== "1") {
+  let gw = {}; try { gw = JSON.parse(getSetting("giveaway", "{}")) || {}; } catch {}
+  if (/скачай Kadro/i.test(gw.text || "")) gw.text = "Выполни условия: подпишись на ТГК Kadro, Divain7 и Зерчу — потом жми «Участвовать». Победителя выберем случайно в день церемонии и проверим подписки.";
+  setSetting("giveaway", JSON.stringify(gw));
+  setSetting("gw_text_v2", "1");
+}
 // разово (logos_v1): загруженные в админке квадратные картинки номинантов показываем как круглые логотипы
 if (getSetting("logos_v1", "") !== "1") {
   for (const n of q("SELECT id, img FROM nominees WHERE img<>'' AND img NOT LIKE '/%' AND img_type='portrait'").all()) {
@@ -564,7 +571,8 @@ function publicState(req) {
     giveaway: gw.on ? {
       title: gw.title || "Розыгрыш", text: gw.text || "", prize: gw.prize || "",
       joined: !!(req.user && q("SELECT 1 FROM giveaway_entries WHERE user_id=?").get(req.user.id)),
-      tasks: gwTasks(gw).map(sp => ({ id: sp.id, name: sp.name, url: sp.url, img: imgUrl(sp.img),
+      // условие = подписка: если у спонсора есть Telegram-канал — ведём в него (у Kadro — ТГК, а не скачивание)
+      tasks: gwTasks(gw).map(sp => ({ id: sp.id, name: sp.id === kadroId() ? "ТГК Kadro" : sp.name, url: tgLink(sp), img: imgUrl(sp.img),
         done: !!(req.user && q("SELECT 1 FROM giveaway_tasks_done WHERE user_id=? AND sponsor_id=?").get(req.user.id, sp.id)) })),
       winner: getSetting("giveaway_winner", "")
     } : null,
@@ -913,6 +921,10 @@ app.post("/api/promo", limit("promo", 120, 600e3), (req, res) => {
 });
 // Розыгрыш: условия — перейти по ссылкам спонсоров (скачать/подписаться). Проверить подписку на YouTube и скачивание
 // сайт не может, поэтому засчитываем переход по кнопке, а у победителя подписки проверяют вручную.
+function tgLink(sp) {
+  const tg = String(sp.tg || "").replace(/^@/, "").trim() || (sp.id === kadroId() ? "kadroOffical" : "");
+  return tg && /^[A-Za-z0-9_]{4,32}$/.test(tg) ? "https://t.me/" + tg : sp.url;
+}
 function gwTasks(gw) {
   const ids = Array.isArray(gw.tasks) ? gw.tasks.map(int).filter(Boolean) : [];
   if (!ids.length) return [];

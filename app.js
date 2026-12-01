@@ -363,8 +363,7 @@
         '<button class="btn btn-gold btn-xl" type="button" id="gwJoin"' + (allDone ? "" : ' disabled title="Сначала выполни условия"') + ">" +
         (allDone ? (loggedIn() ? "Участвовать" : "Войти и участвовать") : "Выполни условия выше") + "</button>");
     $("#gwBox").innerHTML = '<div class="gw-art" aria-hidden="true">' + iconSVG("trophy", 120) + '</div><div class="gw-txt"><h2>' + esc(g.title) + "</h2>" +
-      (g.prize ? '<p class="gw-prize">' + esc(g.prize) + "</p>" : "") + "<p>" + esc(g.text) + "</p>" + list + btn + "</div>" +
-      '<div class="gw-kd">' + kdQr("giveaway") + "<small>Сканируй —<br>ТГК Kadro</small></div>";
+      (g.prize ? '<p class="gw-prize">' + esc(g.prize) + "</p>" : "") + "<p>" + esc(g.text) + "</p>" + list + btn + "</div>";
   }
   // переход по ссылке условия — засчитываем (ссылка сама открывается в новой вкладке)
   document.addEventListener("click", function (e) {
@@ -401,8 +400,10 @@
       var f = function () { if (im.naturalWidth > im.naturalHeight * 1.4) { im.parentNode.classList.add("wide"); var c = im.closest(".sp"); if (c) c.classList.add("sp-wide"); } };
       if (im.complete) f(); else im.addEventListener("load", f);
     });
-    $("#footLinks").innerHTML = S.sponsors.map(function (s) {
-      return '<a href="' + esc(s.url || "#") + '" target="_blank" rel="noopener">' + esc(s.name) + "</a>";
+    // ссылки внизу: спонсоры + «ТГК Kadro» сразу после Kadro (зашито в код)
+    $("#footLinks").innerHTML = S.sponsors.map(function (s, i) {
+      return '<a href="' + esc(s.url || "#") + '" target="_blank" rel="noopener">' + esc(s.name) + "</a>" +
+        (i === 0 ? ' <a href="' + KADRO.tg + '" target="_blank" rel="noopener" data-kdc="footer-tg">ТГК Kadro</a>' : "");
     }).join(" ");
   }
 

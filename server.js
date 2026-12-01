@@ -392,6 +392,7 @@ app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+  if (PROD) res.setHeader("Strict-Transport-Security", "max-age=15552000"); // браузер всегда идёт по https
   // Все изменяющие запросы — только JSON (защита от подделки запросов с чужих сайтов)
   if (req.method !== "GET" && req.method !== "HEAD" && req.path.startsWith("/api/") && !req.is("application/json")) {
     return res.status(415).json({ error: "Нужен JSON" });

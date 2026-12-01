@@ -280,6 +280,11 @@
       '<label class="check"><input type="checkbox" id="gwOn"' + (g.on ? " checked" : "") + "> Показывать розыгрыш на сайте</label>" +
       '<div class="row">' + inp("gwTitle", "Заголовок", g.title, "Выиграй приз от MineSlay") + inp("gwPrize", "Приз", g.prize, "например, лицензия Minecraft") + "</div>" +
       '<label style="display:block;margin:10px 0 4px;font:400 15px var(--px);color:var(--muted)">Текст</label><textarea id="gwText" rows="2">' + esc(g.text || "") + "</textarea>" +
+      '<label style="display:block;margin:12px 0 4px;font:400 15px var(--px);color:var(--muted)">Условия участия — перейти по ссылке спонсора</label>' +
+      '<div class="row" style="gap:6px 16px">' + (D.sponsorsFull || []).map(function (sp) {
+        return '<label class="check" style="margin:0!important"><input type="checkbox" class="gw-task" value="' + sp.id + '"' + ((g.tasks || []).indexOf(sp.id) >= 0 ? " checked" : "") + "> " + esc(sp.name) + "</label>";
+      }).join("") + "</div>" +
+      '<p class="muted" style="font-size:13px;margin:6px 0 0">Сайт засчитывает переход по кнопке: проверить подписку на YouTube или скачивание Kadro технически нельзя. Перед вручением приза проверьте подписки у победителя.</p>' +
       '<p class="muted" style="margin-top:10px">Участников: <b>' + S2.giveaway_count + "</b>" + (S2.giveaway_winner ? " · Победитель: <b style='color:var(--gold)'>" + esc(S2.giveaway_winner) + "</b>" : "") + "</p>" +
       '<div class="row"><button class="btn btn-gold btn-sm" type="button" data-do="gwDraw">Выбрать победителя случайно</button>' +
       (S2.giveaway_winner ? '<button class="btn btn-sm" type="button" data-do="gwReset">Сбросить победителя</button>' : "") + "</div></div>" +
@@ -557,7 +562,8 @@
         event_at: at ? new Date(at).toISOString() : "", event_title: $("#evTitle").value, stream_url: $("#evStream").value,
         support_url: $("#lSup").value, tg_url: $("#lTg").value, vk_url: $("#lVk").value, yt_url: $("#lYt").value,
         about_slides: $$("#slides .slide").map(function (r) { return { title: $(".s-t", r).value, text: $(".s-x", r).value }; }),
-        giveaway: { on: $("#gwOn").checked, title: $("#gwTitle").value, text: $("#gwText").value, prize: $("#gwPrize").value }
+        giveaway: { on: $("#gwOn").checked, title: $("#gwTitle").value, text: $("#gwText").value, prize: $("#gwPrize").value,
+          tasks: $$(".gw-task").filter(function (c) { return c.checked; }).map(function (c) { return Number(c.value); }) }
       }, "Сохранено");
     }
     if (d === "toggleVote") act("POST", "/api/admin/settings", { votingOpen: !D.votingOpen }, D.votingOpen ? "Голосование закрыто" : "Голосование открыто");

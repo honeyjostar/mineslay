@@ -778,3 +778,14 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 .tg-px:hover,.tg-px:focus-visible{transform:translateY(-2px);filter:drop-shadow(2px 2px 0 rgba(0,0,0,.45)) drop-shadow(0 0 8px rgba(42,171,238,.6))}
 .tg-px[hidden]{display:none}
 @media (max-width:480px){.tg-px svg{width:28px;height:28px}}
+
+/* условия розыгрыша */
+.gw-tasks{list-style:none;margin:14px 0 18px;padding:0;display:grid;gap:8px;max-width:520px}
+.gw-tasks li{display:flex;align-items:center;gap:10px;padding:8px 10px;background:rgba(13,18,16,.55);box-shadow:inset 0 0 0 2px var(--line)}
+.gw-tasks li img{width:34px;height:34px;object-fit:cover;border-radius:50%;flex:none;box-shadow:0 0 0 2px var(--line)}
+.gw-tasks li span{flex:1;text-align:left;font-size:15px}
+.gw-tasks li .btn{flex:none;min-width:118px;text-align:center}
+.gw-tasks li.done{opacity:.75}
+.gw-tasks li.done .btn{color:var(--ok)}
+#gwJoin[disabled]{filter:grayscale(.7);opacity:.6;cursor:not-allowed}
+@media (max-width:600px){.gw-tasks li span{font-size:14px}.gw-tasks li .btn{min-width:96px}}

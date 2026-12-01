@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS votes(
   created_at INTEGER NOT NULL,
   stage INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY(user_id, nomination_id, stage));
+CREATE TABLE IF NOT EXISTS giveaway_tasks_done(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sponsor_id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id, sponsor_id));
 CREATE TABLE IF NOT EXISTS giveaway_entries(
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS suggestions(
@@ -270,6 +272,20 @@ if (getSetting("icons_v5", "") !== "1") {
     if (k) q("UPDATE nominations SET icon=? WHERE id=?").run(`/noms/n-${k}.webp`, n.id);
   });
   setSetting("icons_v5", "1");
+}
+// разово (kadro_logo_v1): новый логотип Kadro в карточке спонсора и в «Партнёрах премии» (зелёный баннер в бегущей строке не трогаем)
+if (getSetting("kadro_logo_v1", "") !== "1") {
+  q("UPDATE sponsors SET img='/sponsors/kadro-logo.webp' WHERE img='/sponsors/kadro.png'").run();
+  setSetting("kadro_logo_v1", "1");
+}
+// разово (gw_tasks_v1): условия розыгрыша — скачать Kadro, подписаться на Divain7 и Зерчу
+if (getSetting("gw_tasks_v1", "") !== "1") {
+  let gw = {}; try { gw = JSON.parse(getSetting("giveaway", "{}")) || {}; } catch {} // jsonSetting объявлена ниже — тут нельзя
+  const sp = q("SELECT id, name, url FROM sponsors ORDER BY sort, id").all();
+  gw.tasks = [/kadro/i, /divain/i, /zerchu|зерчу/i].map(re => (sp.find(x => re.test(x.name + " " + x.url)) || {}).id).filter(Boolean);
+  gw.text = "Выполни условия: скачай Kadro и подпишись на Divain7 и Зерчу — потом жми «Участвовать». Победителя выберем случайно в день церемонии и проверим подписки.";
+  setSetting("giveaway", JSON.stringify(gw));
+  setSetting("gw_tasks_v1", "1");
 }
 // разово (logos_v1): загруженные в админке квадратные картинки номинантов показываем как круглые логотипы
 if (getSetting("logos_v1", "") !== "1") {
@@ -526,6 +542,8 @@ function publicState(req) {
     giveaway: gw.on ? {
       title: gw.title || "Розыгрыш", text: gw.text || "", prize: gw.prize || "",
       joined: !!(req.user && q("SELECT 1 FROM giveaway_entries WHERE user_id=?").get(req.user.id)),
+      tasks: gwTasks(gw).map(sp => ({ id: sp.id, name: sp.name, url: sp.url, img: imgUrl(sp.img),
+        done: !!(req.user && q("SELECT 1 FROM giveaway_tasks_done WHERE user_id=? AND sponsor_id=?").get(req.user.id, sp.id)) })),
       winner: getSetting("giveaway_winner", "")
     } : null,
     captcha: CAPTCHA_ON ? { provider: CAPTCHA.provider, site: CAPTCHA.site } : null,
@@ -862,11 +880,26 @@ app.post("/api/vote", needUser, limit("vote", 120, 600e3), async (req, res) => {
   res.json({ ok: true });
 });
 
-// Розыгрыш: участвует любой вошедший
+// Розыгрыш: условия — перейти по ссылкам спонсоров (скачать/подписаться). Проверить подписку на YouTube и скачивание
+// сайт не может, поэтому засчитываем переход по кнопке, а у победителя подписки проверяют вручную.
+function gwTasks(gw) {
+  const ids = Array.isArray(gw.tasks) ? gw.tasks.map(int).filter(Boolean) : [];
+  if (!ids.length) return [];
+  const all = q("SELECT * FROM sponsors").all();
+  return ids.map(id => all.find(x => x.id === id)).filter(Boolean);
+}
+app.post("/api/giveaway/task", needUser, limit("gw-task", 60, 600e3), (req, res) => {
+  const sid = int(req.body.sponsorId);
+  if (!gwTasks(jsonSetting("giveaway", {})).some(x => x.id === sid)) return res.status(400).json({ error: "Нет такого условия" });
+  q("INSERT OR IGNORE INTO giveaway_tasks_done(user_id,sponsor_id,at) VALUES(?,?,?)").run(req.user.id, sid, now());
+  res.json({ ok: true });
+});
 app.post("/api/giveaway/join", needUser, limit("giveaway", 20, 600e3), (req, res) => {
   const gw = jsonSetting("giveaway", {});
   if (!gw.on) return res.status(404).json({ error: "Розыгрыша сейчас нет" });
   if (getSetting("giveaway_winner", "")) return res.status(403).json({ error: "Розыгрыш уже завершён" });
+  const left = gwTasks(gw).filter(sp => !q("SELECT 1 FROM giveaway_tasks_done WHERE user_id=? AND sponsor_id=?").get(req.user.id, sp.id));
+  if (left.length) return res.status(400).json({ error: "Сначала выполни условия: " + left.map(x => x.name).join(", "), needTasks: true });
   if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
   q("INSERT OR IGNORE INTO giveaway_entries(user_id,created_at) VALUES(?,?)").run(req.user.id, now());
   res.json({ ok: true });
@@ -1227,7 +1260,11 @@ admin.post("/site", (req, res) => {
   if (b.jury_weight != null) setSetting("jury_weight", String(Math.min(100, Math.max(0, int(b.jury_weight)))));
   if (b.results_public != null) setSetting("results_public", b.results_public ? "1" : "0");
   if (Array.isArray(b.about_slides)) setSetting("about_slides", JSON.stringify(b.about_slides.slice(0, 12).map(x => ({ title: str(x.title, 80), text: str(x.text, 600) })).filter(x => x.title || x.text)));
-  if (b.giveaway && typeof b.giveaway === "object") setSetting("giveaway", JSON.stringify({ on: !!b.giveaway.on, title: str(b.giveaway.title, 100), text: str(b.giveaway.text, 600), prize: str(b.giveaway.prize, 200) }));
+  if (b.giveaway && typeof b.giveaway === "object") {
+    const old = jsonSetting("giveaway", {});
+    setSetting("giveaway", JSON.stringify({ on: !!b.giveaway.on, title: str(b.giveaway.title, 100), text: str(b.giveaway.text, 600), prize: str(b.giveaway.prize, 200),
+      tasks: Array.isArray(b.giveaway.tasks) ? b.giveaway.tasks.map(int).filter(Boolean).slice(0, 10) : (old.tasks || []) }));
+  }
   res.json({ ok: true });
 });
 

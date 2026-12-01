@@ -686,17 +686,17 @@ html:has(.top.has-tk){scroll-padding-top:112px}
 .tile .tile-fig{height:128px;display:flex;align-items:flex-end;justify-content:center}
 .tile .tile-fig:has(.logo){align-items:center}
 .tile small{min-height:1.2em}
-.tile .pick-btn{margin-top:auto}
+
 /* ссылка на YouTube номинанта — пиксельный значок */
 .yt{display:inline-flex;justify-content:center;align-self:center;line-height:0;padding:2px;transition:transform .15s,filter .15s}
 .yt:hover{transform:translateY(-2px);filter:drop-shadow(0 0 6px rgba(230,33,23,.55));text-decoration:none}
-.yt-px{display:block;width:42px;height:30px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.45))}
+.yt-px{display:block;width:14px;height:28px;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
 
 /* ===== подземелье: слои камня с мерцающими рудами ===== */
 main{position:relative}
 main>.sec{position:relative;z-index:1}
 .strata{position:absolute;left:0;right:0;top:100vh;bottom:0;z-index:0;display:flex;flex-direction:column;pointer-events:none;overflow:hidden}
-.band{position:relative;flex:1;background-repeat:repeat;background-size:480px 480px;image-rendering:pixelated}
+.band{position:relative;flex:1;background-repeat:repeat;background-size:960px 960px;image-rendering:pixelated}
 .band::before{content:"";position:absolute;inset:0}
 .band+.band{margin-top:-200px;-webkit-mask-image:linear-gradient(transparent,#000 200px);mask-image:linear-gradient(transparent,#000 200px)}
 .b-stone{-webkit-mask-image:linear-gradient(transparent,#000 260px);mask-image:linear-gradient(transparent,#000 260px);background-image:url(/bg/stone.webp)}
@@ -704,8 +704,8 @@ main>.sec{position:relative;z-index:1}
 .b-ores{background-image:url(/bg/ores.webp)}
 .b-ores::before{background:rgba(9,13,11,.38)}
 .b-deep{background-image:url(/bg/deep.webp)}
-.b-deep::before{background:rgba(9,13,11,.3)}
-.og,.os{position:absolute;inset:0;background-repeat:repeat;background-size:480px 480px;mix-blend-mode:screen;opacity:.35;will-change:opacity;animation-play-state:paused}
+.b-deep::before{background:rgba(9,13,11,.5)}
+.og,.os{position:absolute;inset:0;background-repeat:repeat;background-size:960px 960px;image-rendering:pixelated;mix-blend-mode:screen;opacity:.35;will-change:opacity;animation-play-state:paused}
 .band.live .og,.band.live .os{animation-play-state:running}
 .og{animation:ore-pulse 6s ease-in-out infinite}
 .os{opacity:0;animation:ore-spark 9s linear infinite}
@@ -719,19 +719,19 @@ main>.sec{position:relative;z-index:1}
 .s-red{background-image:url(/bg/ores-red-sp.webp);animation-duration:11s;animation-delay:-4s}
 .s-blue{background-image:url(/bg/ores-blue-sp.webp);animation-duration:9.5s;animation-delay:-6s}
 .s-dia{background-image:url(/bg/deep-dia-sp.webp);animation-duration:6.5s;animation-delay:-2.5s}
-@keyframes ore-pulse{0%,100%{opacity:.18}50%{opacity:.75}}
-@keyframes lava-pulse{0%,100%{opacity:.45}40%{opacity:.85}60%{opacity:.6}}
+@keyframes ore-pulse{0%,100%{opacity:.12}50%{opacity:.55}}
+@keyframes lava-pulse{0%,100%{opacity:.3}40%{opacity:.6}60%{opacity:.42}}
 @keyframes ore-spark{0%,86%{opacity:0}88%{opacity:.95}90%{opacity:.25}92%{opacity:.85}95%,100%{opacity:0}}
-@media (max-width:760px){.band{background-size:320px 320px}.og,.os{background-size:320px 320px}.os{display:none}}
+@media (max-width:760px){.band{background-size:640px 640px}.og,.os{background-size:640px 640px}.os{display:none}}
 @media (prefers-reduced-motion:reduce){.og{animation:none;opacity:.45}.os{display:none}}
 /* читаемость заголовков разделов на камне */
 main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0,0,.65)}
 /* подвал полупрозрачный — сквозь него видно сланец */
 .foot{position:relative;z-index:1;background:rgba(10,14,12,.86)}
-/* самое дно: бедрок и перевёрнутый Незер */
+/* самое дно: бедрок */
 .abyss{position:relative;z-index:1;line-height:0;background:#0b0b0b}
-.abyss .bedrock{height:120px;background:url(/bg/bedrock.webp) 0 0/auto 120px repeat-x}
-.abyss .nether{display:block;width:100%;height:auto;min-height:220px;object-fit:cover}
+.abyss .bedrock{height:96px;background:url(/bg/bedrock.webp) 0 0/960px 96px repeat-x;image-rendering:pixelated}
+@media (max-width:760px){.abyss .bedrock{height:64px;background-size:640px 64px}}
 /* боковые превью карусели — в пиксельных рамках-слотах, как ячейка инвентаря */
 .car .side{display:grid;place-items:center;width:150px;height:150px;padding:6px;opacity:.8;transform:scale(.9);
   background:rgba(26,35,31,.82);box-shadow:inset 3px 3px 0 #141d19,inset -3px -3px 0 #455d52,0 0 0 2px var(--line),4px 4px 0 rgba(0,0,0,.45);transition:opacity .2s,transform .2s}
@@ -744,3 +744,31 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 .pd-ok a{color:var(--purple)}
 /* логотипы серверов — круглые */
 .fig.logo,.tile img.logo{border-radius:50%}
+
+/* превью роликов (широкие картинки) — по ширине карточки, без вылезания на телефоне */
+.fig.wide{height:auto;max-width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:4px;box-shadow:0 0 0 2px var(--line),4px 4px 0 rgba(0,0,0,.35);background:#111}
+.tile .tile-fig{width:100%;min-width:0}
+.tile .tile-fig:has(.wide){align-items:center}
+.tile img.wide{width:100%!important;height:auto!important}
+.tile img.portrait{max-width:100%}
+.c-fig:has(.wide){align-items:center}
+.c-fig img.wide{width:min(100%,340px)!important}
+.win-fig:has(.wide){align-items:center}
+.win-fig img.wide{width:200px!important}
+
+/* ссылка-скрепка и «Выбрать» в одну строку */
+.tile-act{display:flex;gap:6px;width:100%;margin-top:auto;align-items:stretch;justify-content:center}
+.tile-act .pick-btn{flex:1;margin:0;min-height:36px;display:flex;align-items:center;justify-content:center;max-width:150px}
+.lnk{flex:0 0 36px;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;background:#56635f;
+  box-shadow:inset 2px 2px 0 #8c9c96,inset -2px -2px 0 #333d3a;transition:filter .15s,transform .15s;cursor:pointer}
+.lnk:hover,.lnk:focus-visible{filter:brightness(1.25);transform:translateY(-1px)}
+.win .lnk{align-self:center;margin-top:6px}
+
+/* плашки спонсоров без своего баннера — в стиле зелёных баннеров */
+.hb-gen{display:flex;align-items:center;gap:7px;height:24px;padding:0 12px 0 3px;border-radius:12px;white-space:nowrap;text-decoration:none;
+  background:linear-gradient(#123a2b,#071812);box-shadow:inset 0 0 0 2px #7fe0b4,inset 0 0 0 3px #0d2a1f,0 0 6px rgba(88,214,156,.35);
+  font:800 italic 14px/1 system-ui,"Segoe UI",Arial,sans-serif;color:#fff;text-shadow:0 1px 0 #000;letter-spacing:.2px}
+.tk-track .hb-gen img{width:18px;height:18px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px #7fe0b4}
+/* шесть партнёров на телефоне — в одну строку */
+@media (max-width:600px){.hero .p-row{flex-wrap:nowrap;gap:8px;justify-content:center}.hero .p-logo.has-img img{width:40px;height:40px}.hero .p-logo em{font-size:10px;letter-spacing:0}}
+@media (max-width:360px){.hero .p-row{gap:5px}.hero .p-logo.has-img img{width:34px;height:34px}}

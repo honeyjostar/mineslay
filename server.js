@@ -230,12 +230,34 @@ if (getSetting("icons_v2", "") !== "1") {
   }));
   setSetting("icons_v2", "1");
 }
+// разово (icons_v3): у «Настоящего Тиктокера» — кубок с нотой вместо пиксельной плёнки
+if (getSetting("icons_v3", "") !== "1") {
+  q("UPDATE nominations SET icon='/noms/tiktok.webp' WHERE title LIKE '%иктокер%' AND icon NOT LIKE '%/%'").run();
+  setSetting("icons_v3", "1");
+}
 // разово (logos_v1): загруженные в админке квадратные картинки номинантов показываем как круглые логотипы
 if (getSetting("logos_v1", "") !== "1") {
   for (const n of q("SELECT id, img FROM nominees WHERE img<>'' AND img NOT LIKE '/%' AND img_type='portrait'").all()) {
     try { const sz = imageSize(fs.readFileSync(path.join(UPLOADS, n.img))); if (sz && Math.abs(sz.w - sz.h) <= sz.w * 0.06) q("UPDATE nominees SET img_type='logo' WHERE id=?").run(n.id); } catch {}
   }
   setSetting("logos_v1", "1");
+}
+// разово (wide_v1): широкие загрузки (превью роликов 16:9) — отдельный тип, чтобы не вылезали за карточку
+if (getSetting("wide_v1", "") !== "1") {
+  for (const n of q("SELECT id, img FROM nominees WHERE img<>'' AND img NOT LIKE '/%' AND img_type='portrait'").all()) {
+    try { const sz = imageSize(fs.readFileSync(path.join(UPLOADS, n.img))); if (sz && sz.w > sz.h * 1.25) q("UPDATE nominees SET img_type='wide' WHERE id=?").run(n.id); } catch {}
+  }
+  setSetting("wide_v1", "1");
+}
+// разово (sponsors_v3): порядок спонсоров — Kadro, Divain7, Зерчу, Норвол, Чайхана, Spotlight
+if (getSetting("sponsors_v3", "") !== "1") {
+  const order = [/kadro/i, /divain/i, /zerchu|зерчу/i, /norvol|норвол/i, /chaihana|чайхан|6YffBNyEnk/i, /spotlight/i];
+  const list = q("SELECT id,name,url FROM sponsors ORDER BY sort,id").all();
+  tx(() => list.forEach((sp, i) => {
+    const k = order.findIndex(re => re.test(sp.name + " " + sp.url));
+    q("UPDATE sponsors SET sort=? WHERE id=?").run(k >= 0 ? k : order.length + i, sp.id);
+  }));
+  setSetting("sponsors_v3", "1");
 }
 // разово: ссылка Spotlight
 if (getSetting("links_v2", "") !== "1") {
@@ -810,7 +832,7 @@ app.post("/api/suggest", needUser, limit("suggest", 15, 3600e3), (req, res) => {
   const mc = str(req.body.mc, 32), yt = safeUrl(req.body.yt), comment = str(req.body.comment, 500);
   const name = str(req.body.name, 64) || mc;
   if (!name) return res.status(400).json({ error: "Укажи ник в Minecraft" });
-  if (!yt) return res.status(400).json({ error: "Укажи ссылку на YouTube-канал" });
+  if (!yt) return res.status(400).json({ error: "Укажи ссылку на канал или соцсеть" });
   if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
   const pending = q("SELECT COUNT(*) c FROM suggestions WHERE user_id=? AND status='new'").get(req.user.id).c;
   if (pending >= 20) return res.status(429).json({ error: "У тебя уже много заявок на проверке" });
@@ -1035,6 +1057,7 @@ function saveImage(dataUrl) {
   if (png) { const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20); if (w === 64 && (h === 64 || h === 32)) type = "skin"; }
   else { const sz = imageSize(buf); if (sz && sz.w && Math.abs(sz.w - sz.h) <= sz.w * 0.06) type = "logo"; } // почти квадрат — логотип (сервер/канал)
   if (png && type === "portrait") { const sz = imageSize(buf); if (sz && Math.abs(sz.w - sz.h) <= sz.w * 0.06) type = "logo"; }
+  if (type === "portrait") { const sz = imageSize(buf); if (sz && sz.w > sz.h * 1.25) type = "wide"; } // превью ролика 16:9
   const file = crypto.randomBytes(12).toString("hex") + (png ? ".png" : jpg ? ".jpg" : ".webp");
   fs.writeFileSync(path.join(UPLOADS, file), buf);
   return { file, type };

@@ -124,7 +124,7 @@
       return '<tr data-x="' + x.id + '"' + (i === 0 && x.score ? ' class="lead1"' : "") + (D.stage === 2 && !x.finalist ? ' style="opacity:.45"' : "") + "><td>" + mini(x) + "</td>" +
         '<td><input class="x-name" value="' + esc(x.name) + '" maxlength="64" aria-label="Имя"></td>' +
         '<td class="hide-m"><input class="x-mc" value="' + esc(x.mc) + '" maxlength="32" placeholder="ник MC" aria-label="Ник в Minecraft"></td>' +
-        '<td class="hide-m"><input class="x-yt" value="' + esc(x.yt) + '" maxlength="300" placeholder="YouTube" aria-label="YouTube"></td>' +
+        '<td class="hide-m"><input class="x-yt" value="' + esc(x.yt) + '" maxlength="300" placeholder="Ссылка (YouTube, TikTok…)" aria-label="Ссылка"></td>' +
         '<td><div class="vbar" title="Зрители: ' + x.votes + ', жюри: ' + x.jury + '"><i style="width:' + Math.min(100, x.score) + '%"></i><span>' + x.score + "%</span></div>" +
         '<small class="muted">👥 ' + x.votes + " · ⚖ " + x.jury + "</small></td>" +
         '<td><label class="check" style="margin:0!important" title="Финалист (2 этап)"><input type="checkbox" data-fin="' + x.id + '"' + (x.finalist ? " checked" : "") + "> финал</label></td>" +
@@ -136,10 +136,10 @@
     }).join("");
     return '<details class="nm" data-n="' + n.id + '"' + (openNoms[n.id] ? " open" : "") + "><summary>" +
       '<div class="slot">' + iconSVG(n.icon, 34) + "</div><b>" + esc(n.title) + "</b><span>" + pl(n.nominees.length, "номинант", "номинанта", "номинантов") + " · " + pl(n.totalVotes, "голос", "голоса", "голосов") + "</span></summary>" +
-      '<div class="nm-in"><div class="scroll"><table><thead><tr><th></th><th>Номинант</th><th class="hide-m">Ник MC</th><th class="hide-m">YouTube</th><th>Итог</th><th>2 этап</th><th></th></tr></thead><tbody>' +
+      '<div class="nm-in"><div class="scroll"><table><thead><tr><th></th><th>Номинант</th><th class="hide-m">Ник MC</th><th class="hide-m">Ссылка</th><th>Итог</th><th>2 этап</th><th></th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="7" class="muted">Пока никого</td></tr>') + "</tbody></table></div>" +
       '<div class="sub-h">Добавить номинанта</div><div class="row add-x"><div><label>Имя на сайте</label><input class="a-name" maxlength="64"></div>' +
-      '<div><label>Ник в Minecraft</label><input class="a-mc" maxlength="32"></div><div><label>YouTube</label><input class="a-yt" maxlength="300"></div>' +
+      '<div><label>Ник в Minecraft</label><input class="a-mc" maxlength="32"></div><div><label>Ссылка (YouTube, TikTok…)</label><input class="a-yt" maxlength="300"></div>' +
       '<button class="btn btn-gold" type="button" data-do="addX">Добавить</button></div>' +
       '<div class="sub-h">Настройки номинации</div><div class="row"><div><label>Название</label><input class="n-title" value="' + esc(n.title) + '" maxlength="64"></div>' +
       '<div><label>Группа</label><select class="n-group">' + groupOptions(groupOf(n.id)) + "</select></div></div>" +
@@ -281,7 +281,7 @@
     var h = '<div class="row" style="margin-bottom:12px"><button class="btn btn-sm ' + (sgFilter === "new" ? "btn-main" : "") + '" type="button" data-f="new">Новые</button>' +
       '<button class="btn btn-sm ' + (sgFilter === "all" ? "btn-main" : "") + '" type="button" data-f="all">Все</button></div>';
     if (!list.length) h += '<p class="muted">Заявок нет.</p>';
-    else h += '<div class="box scroll"><table><thead><tr><th>Номинация</th><th>Ник MC</th><th>YouTube</th><th class="hide-m">Комментарий</th><th class="hide-m">От кого</th><th>Статус</th><th></th></tr></thead><tbody>' +
+    else h += '<div class="box scroll"><table><thead><tr><th>Номинация</th><th>Ник MC</th><th>Ссылка</th><th class="hide-m">Комментарий</th><th class="hide-m">От кого</th><th>Статус</th><th></th></tr></thead><tbody>' +
       list.map(function (s) {
         var d = new Date(s.created_at);
         return '<tr data-s="' + s.id + '"><td>' + esc(s.nomination || "—") + '<br><small class="muted">' + d.toLocaleDateString("ru") + "</small></td><td><b>" + esc(s.mc || s.name) + "</b></td>" +

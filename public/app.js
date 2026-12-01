@@ -14,12 +14,22 @@
   function plural(n, a, b, c) { var m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : (m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
 
-  function api(method, url, body) {
+  // если соединение с сервером оборвалось (домашний интернет сервера), повторяем запрос до 3 раз с паузой
+  function api(method, url, body, tries) {
+    tries = tries || 0;
     var opt = { method: method, credentials: "same-origin", headers: {} };
     if (method !== "GET") { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body === undefined ? {} : body); }
+    var ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : 0;
+    if (ctl) opt.signal = ctl.signal;
     return fetch(url, opt).then(function (r) {
+      clearTimeout(tm);
+      if (r.status === 502 || r.status === 503 || r.status === 504) throw new Error("gateway");
       return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
-    }).catch(function () { return { ok: false, status: 0, data: { error: "Нет связи с сервером" } }; });
+    }).catch(function () {
+      clearTimeout(tm);
+      if (tries < 3) return new Promise(function (ok) { setTimeout(ok, 1200 * (tries + 1)); }).then(function () { return api(method, url, body, tries + 1); });
+      return { ok: false, status: 0, data: { error: "Нет связи с сервером. Попробуй ещё раз через минуту." } };
+    });
   }
 
   // ---------- тост ----------

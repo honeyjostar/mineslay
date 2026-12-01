@@ -730,7 +730,7 @@ app.post("/api/auth/email/start", limit("email", 8, 900e3), async (req, res) => 
   if (CAPTCHA_ON && !(await verifyCaptcha(req.body.captcha, req.ip))) return res.status(400).json({ error: "Пройди капчу ещё раз", captchaFail: true });
   const key = canonEmail(email);
   const prev = q("SELECT sent_at FROM email_codes WHERE email=?").get(key);
-  if (prev && now() - prev.sent_at < 60e3) return res.status(429).json({ error: "Код уже отправлен. Повторить можно через минуту." });
+  if (prev && now() - prev.sent_at < 60e3) return res.json({ ok: true, already: true }); // код только что ушёл (в т.ч. повтор запроса при обрыве связи)
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
   q(`INSERT INTO email_codes(email,code_hash,expires,attempts,sent_at) VALUES(?,?,?,0,?)
      ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires=excluded.expires, attempts=0, sent_at=excluded.sent_at`)
@@ -794,7 +794,10 @@ app.post("/api/auth/register/start", limit("reg", 6, 900e3), async (req, res) =>
       q("SELECT 1 FROM identities i JOIN users u ON u.id=i.user_id WHERE i.provider='email' AND i.pid=? AND u.pass_hash<>''").get(key)) return res.status(409).json({ error: "Эта почта уже зарегистрирована. Войди или восстанови доступ кодом." });
   if (isAdminLogin(name) || nickTaken(name.toLowerCase(), email)) return res.status(409).json({ error: "Такой ник уже занят" });
   const prev = q("SELECT sent_at FROM reg_pending WHERE email=?").get(key);
-  if (prev && now() - prev.sent_at < 60e3) return res.status(429).json({ error: "Код уже отправлен. Повторить можно через минуту." });
+  if (prev && now() - prev.sent_at < 60e3) { // код только что ушёл — обновляем ник и пароль, письмо второй раз не шлём
+    q("UPDATE reg_pending SET name=?, pass_hash=? WHERE email=?").run(name, hashPass(pass), key);
+    return res.json({ ok: true, already: true });
+  }
   const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
   q(`INSERT INTO reg_pending(email,name,pass_hash,code_hash,expires,attempts,sent_at) VALUES(?,?,?,?,?,0,?)
      ON CONFLICT(email) DO UPDATE SET name=excluded.name, pass_hash=excluded.pass_hash, code_hash=excluded.code_hash,

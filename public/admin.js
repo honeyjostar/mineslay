@@ -88,7 +88,7 @@
   // ---------- номинации ----------
   function groupOptions(sel) { return D.groups.map(function (g) { return '<option value="' + g.id + '"' + (g.id === sel ? " selected" : "") + ">" + esc(g.title) + "</option>"; }).join(""); }
   // наградные кубки (картинки) + пиксельные иконки — чтобы кубок всегда можно было вернуть одним кликом
-  var AWARDS = ["king", "queen", "aura", "soul", "tiktok", "server", "smp", "spear", "mace", "cart", "blade", "trap", "kid", "rage", "actor", "video", "event", "bucket"].map(function (k) { return "/noms/" + k + ".webp"; });
+  var AWARDS = ["n-server", "n-tiktok", "n-soul", "n-aura", "n-mace", "n-event", "n-video", "n-actor", "n-dev", "n-kid", "n-trap", "n-audience", "n-blade", "n-cart", "n-smp", "king", "queen", "aura", "soul", "tiktok", "server", "smp", "spear", "mace", "cart", "blade", "trap", "kid", "rage", "actor", "video", "event", "bucket"].map(function (k) { return "/noms/" + k + ".webp"; });
   function iconPicker(cur) {
     return '<div class="iconpick">' + AWARDS.concat(ICON_NAMES).map(function (n) {
       return '<button type="button" data-icon="' + n + '" aria-pressed="' + (n === cur) + '" title="' + n + '">' + iconSVG(n, 28) + "</button>";

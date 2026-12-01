@@ -252,6 +252,17 @@ if (getSetting("icons_v3", "") !== "1") {
   q("UPDATE nominations SET icon='/noms/tiktok.webp' WHERE title LIKE '%иктокер%' AND icon NOT LIKE '%/%'").run();
   setSetting("icons_v3", "1");
 }
+// разово (icons_v4): новые иконки номинаций от команды (Норвол) — по названию номинации
+if (getSetting("icons_v4", "") !== "1") {
+  const map = [[/^сервер/i, "server"], [/тикток|тт\b/i, "tiktok"], [/ютубер/i, "soul"], [/аурафармер/i, "aura"], [/булав|мейс/i, "mace"],
+    [/ивент/i, "event"], [/ролик/i, "video"], [/акт[её]р/i, "actor"], [/разраб/i, "dev"], [/школьник|шкил/i, "kid"], [/трап+ер/i, "trap"],
+    [/аудитори/i, "audience"], [/клинк/i, "blade"], [/картер/i, "cart"], [/smp|смп/i, "smp"]];
+  q("SELECT id, title FROM nominations").all().forEach(n => {
+    const m = map.find(([re]) => re.test(n.title));
+    if (m) q("UPDATE nominations SET icon=? WHERE id=?").run(`/noms/n-${m[1]}.webp`, n.id);
+  });
+  setSetting("icons_v4", "1");
+}
 // разово (logos_v1): загруженные в админке квадратные картинки номинантов показываем как круглые логотипы
 if (getSetting("logos_v1", "") !== "1") {
   for (const n of q("SELECT id, img FROM nominees WHERE img<>'' AND img NOT LIKE '/%' AND img_type='portrait'").all()) {

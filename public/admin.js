@@ -329,23 +329,83 @@
   }
 
   // ---------- предложения ----------
+  var sgQuery = "";
+  var NICK_OK = /^[A-Za-z0-9_]{3,16}$/;
+  function nk(x) { return String(x || "").trim().toLowerCase().replace(/ё/g, "е"); }
+  // все номинанты: ник/имя -> где стоят
+  function nomineeIndex() {
+    var idx = {};
+    D.groups.forEach(function (g) { g.nominations.forEach(function (n) { n.nominees.forEach(function (x) {
+      var it = { nom: n.title, nomId: n.id, name: x.name, mc: x.mc, img: !!x.img };
+      [nk(x.mc), nk(x.name)].forEach(function (k) { if (k && (idx[k] || (idx[k] = [])).indexOf(it) < 0) idx[k].push(it); });
+    }); }); });
+    return idx;
+  }
   function renderSugg() {
-    var list = D.suggestions.filter(function (s) { return sgFilter === "all" || s.status === "new"; });
-    var h = '<div class="row" style="margin-bottom:12px"><button class="btn btn-sm ' + (sgFilter === "new" ? "btn-main" : "") + '" type="button" data-f="new">Новые</button>' +
-      '<button class="btn btn-sm ' + (sgFilter === "all" ? "btn-main" : "") + '" type="button" data-f="all">Все</button></div>';
-    if (!list.length) h += '<p class="muted">Заявок нет.</p>';
-    else h += '<div class="box scroll"><table><thead><tr><th>Номинация</th><th>Ник MC</th><th>Ссылка</th><th class="hide-m">Комментарий</th><th class="hide-m">От кого</th><th>Статус</th><th></th></tr></thead><tbody>' +
-      list.map(function (s) {
-        var d = new Date(s.created_at);
-        return '<tr data-s="' + s.id + '"><td>' + esc(s.nomination || "—") + '<br><small class="muted">' + d.toLocaleDateString("ru") + "</small></td><td><b>" + esc(s.mc || s.name) + "</b></td>" +
-          "<td>" + (s.yt ? '<a class="yt" href="' + esc(s.yt) + '" target="_blank" rel="noopener">' + esc(s.yt.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)) + "</a>" : "—") + "</td>" +
-          '<td class="hide-m">' + esc(s.comment) + '</td><td class="hide-m">' + esc(s.user_name || "—") + (s.user_username ? " <small class='muted'>@" + esc(s.user_username) + "</small>" : "") + (s.user_via ? "<br><small class='muted'>" + esc(VIA[s.user_via] || s.user_via) + "</small>" : "") + "</td>" +
-          '<td><span class="pill ' + s.status + '">' + ({ "new": "новая", approved: "добавлен", rejected: "отклонена" })[s.status] + "</span></td>" +
-          '<td><div class="acts">' + (s.status === "new" ? '<button class="btn btn-gold" type="button" data-do="okS">Добавить</button><button class="btn" type="button" data-do="noS">Отклонить</button>' : "") +
-          '<button class="btn btn-red" type="button" data-do="delS" aria-label="Удалить заявку">✕</button></div></td></tr>';
-      }).join("") + "</tbody></table></div>";
+    var dups = 0, idx = nomineeIndex(), seen = {};
+    D.suggestions.forEach(function (s) {
+      if (s.status !== "new") return;
+      var k = s.nomination_id + "|" + nk(s.mc || s.name);
+      if (seen[k] || (idx[nk(s.mc || s.name)] || []).some(function (it) { return it.nomId === s.nomination_id; })) dups++;
+      seen[k] = 1;
+    });
+    var h = '<div class="row sg-top"><button class="btn btn-sm ' + (sgFilter === "new" ? "btn-main" : "") + '" type="button" data-f="new">Новые</button>' +
+      '<button class="btn btn-sm ' + (sgFilter === "all" ? "btn-main" : "") + '" type="button" data-f="all">Все</button>' +
+      '<input id="sgQ" type="search" placeholder="Проверить ник: есть ли уже в номинациях" value="' + esc(sgQuery) + '" autocomplete="off" spellcheck="false">' +
+      (dups ? '<button class="btn btn-sm btn-gold" type="button" data-do="dedupe">Убрать повторы (' + dups + ")</button>" : "") +
+      (D.suggestBans ? '<button class="btn btn-sm" type="button" data-do="unbanIps" title="Снять запрет заявок со всех заблокированных адресов">Блок по адресам: ' + D.suggestBans + " · снять</button>" : "") +
+      '</div><p class="muted" style="margin:0 0 10px;font-size:13px">«Бан» — аккаунт больше не голосует и не шлёт заявки, все его новые заявки удаляются. «+ фото» и «+ скин» сразу добавляют номинанта с картинкой.</p>' +
+      '<div id="sgFound"></div><div id="sgList"></div>';
     $("#pane").innerHTML = h;
     $$("[data-f]").forEach(function (b) { b.onclick = function () { sgFilter = b.getAttribute("data-f"); renderSugg(); }; });
+    $("#sgQ").oninput = function () { sgQuery = this.value; sgList(idx); };
+    sgList(idx);
+  }
+  function sgList(idx) {
+    var qq = nk(sgQuery);
+    // что уже есть в номинациях по нику из поиска
+    var f = "";
+    if (qq.length >= 2) {
+      var hits = [], keys = Object.keys(idx);
+      keys.forEach(function (k) { if (k.indexOf(qq) >= 0) idx[k].forEach(function (it) { if (hits.indexOf(it) < 0) hits.push(it); }); });
+      f = '<div class="box sg-found">' + (hits.length ? "<b>Уже в номинациях:</b> " + hits.slice(0, 30).map(function (it) {
+        return "<span class='sg-hit'>" + esc(it.mc || it.name) + (it.mc && nk(it.mc) !== nk(it.name) ? " <small class='muted'>(" + esc(it.name) + ")</small>" : "") + " → " + esc(it.nom) + (it.img ? "" : " <small class='muted'>без фото</small>") + "</span>";
+      }).join("") : "✅ В номинациях такого ника нет") + "</div>";
+    }
+    $("#sgFound").innerHTML = f;
+    var cnt = {};
+    D.suggestions.forEach(function (s) { if (s.status === "new") { var k = nk(s.mc || s.name); cnt[k] = (cnt[k] || 0) + 1; } });
+    var list = D.suggestions.filter(function (s) {
+      if (sgFilter !== "all" && s.status !== "new") return false;
+      return !qq || nk(s.mc).indexOf(qq) >= 0 || nk(s.name).indexOf(qq) >= 0 || nk(s.user_name).indexOf(qq) >= 0;
+    });
+    var h = "";
+    if (!list.length) h = '<p class="muted">' + (qq ? "Заявок с таким ником нет." : "Заявок нет.") + "</p>";
+    else h = '<div class="box scroll"><table class="sg-tbl"><thead><tr><th>Номинация</th><th>Ник MC</th><th>Ссылка</th><th class="hide-m">Комментарий</th><th class="hide-m">От кого</th><th>Статус</th><th></th></tr></thead><tbody>' +
+      list.map(function (s) {
+        var d = new Date(s.created_at), key = nk(s.mc || s.name), where = idx[key] || [];
+        var here = where.some(function (it) { return it.nomId === s.nomination_id; });
+        var other = where.filter(function (it) { return it.nomId !== s.nomination_id; }).map(function (it) { return it.nom; });
+        var marks = (here ? '<br><span class="pill rejected sg-dup">уже в этой номинации</span>' : "") +
+          (other.length ? "<br><small class='muted'>есть в: " + esc(other.slice(0, 3).join(", ")) + (other.length > 3 ? " и ещё " + (other.length - 3) : "") + "</small>" : "") +
+          (s.status === "new" && cnt[key] > 1 ? "<br><small class='sg-warn'>таких заявок: " + cnt[key] + "</small>" : "");
+        var from = esc(s.user_name || "—") + (s.user_username ? " <small class='muted'>@" + esc(s.user_username) + "</small>" : "") + (s.user_via ? "<br><small class='muted'>" + esc(VIA[s.user_via] || s.user_via) + "</small>" : "") +
+          (s.user_banned ? " <span class='pill rejected'>бан</span>" : "") +
+          (s.same_ip > 1 || s.ip_accounts > 1 ? "<br><small class='sg-warn'>с его адреса: " + s.same_ip + " " + (s.same_ip === 1 ? "заявка" : "заявок") + (s.ip_accounts > 1 ? ", аккаунтов " + s.ip_accounts : "") + "</small>" : "") +
+          (s.ip_banned ? "<br><small class='muted'>адрес заблокирован</small>" : "");
+        var acts = s.status === "new" ?
+          '<button class="btn btn-gold" type="button" data-do="okS">Добавить</button>' +
+          '<label class="btn" title="Добавить номинанта сразу со своей картинкой">+ фото<input type="file" accept="image/*" data-do="okSImg" hidden></label>' +
+          (NICK_OK.test(s.mc || s.name) ? '<button class="btn" type="button" data-do="okSSkin" title="Добавить и скачать скин по нику ' + esc(s.mc || s.name) + '">+ скин</button>' : "") +
+          '<button class="btn" type="button" data-do="noS">Отклонить</button>' +
+          (s.user_id && !s.user_banned ? '<button class="btn btn-red" type="button" data-do="banS" title="Забанить автора и удалить все его новые заявки">Бан</button>' : "") : "";
+        return '<tr data-s="' + s.id + '"><td>' + esc(s.nomination || "—") + '<br><small class="muted">' + d.toLocaleDateString("ru") + " " + d.toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" }) + "</small></td><td><b>" + esc(s.mc || s.name) + "</b>" + (s.mc && s.name && nk(s.mc) !== nk(s.name) ? "<br><small class='muted'>" + esc(s.name) + "</small>" : "") + marks + "</td>" +
+          "<td>" + (s.yt ? '<a class="yt" href="' + esc(s.yt) + '" target="_blank" rel="noopener">' + esc(s.yt.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)) + "</a>" : "—") + "</td>" +
+          '<td class="hide-m">' + esc(s.comment) + '</td><td class="hide-m">' + from + "</td>" +
+          '<td><span class="pill ' + s.status + '">' + ({ "new": "новая", approved: "добавлен", rejected: "отклонена" })[s.status] + "</span></td>" +
+          '<td><div class="acts">' + acts + '<button class="btn btn-red" type="button" data-do="delS" aria-label="Удалить заявку">✕</button></div></td></tr>';
+      }).join("") + "</tbody></table></div>";
+    $("#sgList").innerHTML = h;
   }
 
   // ---------- спонсоры ----------
@@ -567,8 +627,28 @@
     if (d === "delGroup" && confirm("Удалить пустую группу?")) act("DELETE", "/api/admin/group/" + gid, undefined, "Группа удалена");
     if (d === "addGroup") { var gt = v("#newGroup").trim(); if (!gt) return toast("Укажи название", true); act("POST", "/api/admin/group", { title: gt }, "Группа добавлена"); }
     if (d === "okS") act("POST", "/api/admin/suggestion/" + sg.getAttribute("data-s") + "/approve", {}, "Номинант добавлен в номинацию");
+    if (d === "okSSkin") {
+      b.disabled = true; b.textContent = "Качаю…";
+      api("POST", "/api/admin/suggestion/" + sg.getAttribute("data-s") + "/approve", { skin: true }).then(function (r) {
+        if (!r.ok) { b.disabled = false; b.textContent = "+ скин"; return toast(r.data.error || "Ошибка", true); }
+        toast(r.data.warn ? "Добавлен без скина: " + r.data.warn : "Добавлен со скином", !!r.data.warn); load();
+      });
+    }
+    if (d === "banS") {
+      var row = D.suggestions.filter(function (x) { return String(x.id) === sg.getAttribute("data-s"); })[0] || {};
+      if (!confirm("Забанить «" + (row.user_name || "автора") + "»?\nАккаунт больше не сможет голосовать и слать заявки, все его новые заявки удалятся.")) return;
+      var byIp = (row.same_ip > 1 || row.ip_accounts > 1) && confirm("С его адреса " + row.same_ip + " заявок" + (row.ip_accounts > 1 ? " от " + row.ip_accounts + " аккаунтов" : "") + ".\nЗакрыть заявки и с этого адреса тоже?\n(Голосовать с него можно будет. Если это мобильный интернет, под блок может попасть кто-то ещё — снять можно кнопкой «Блок по адресам».)");
+      api("POST", "/api/admin/suggestion/" + sg.getAttribute("data-s") + "/ban", { ip: !!byIp }).then(function (r) {
+        if (!r.ok) return toast(r.data.error || "Ошибка", true);
+        toast("Забанен, убрано заявок: " + r.data.removed); load();
+      });
+    }
     if (d === "noS") act("POST", "/api/admin/suggestion/" + sg.getAttribute("data-s") + "/reject", {}, "Отклонено");
     if (d === "delS") act("DELETE", "/api/admin/suggestion/" + sg.getAttribute("data-s"), undefined, "Удалено");
+    if (d === "dedupe" && confirm("Удалить повторные заявки?\nОдинаковый ник в одной номинации — останется самая ранняя заявка. Заявки на тех, кто уже есть в этой номинации, тоже удалятся.")) {
+      api("POST", "/api/admin/suggestions/dedupe", {}).then(function (r) { if (!r.ok) return toast(r.data.error || "Ошибка", true); toast("Убрано повторов: " + r.data.removed); load(); });
+    }
+    if (d === "unbanIps" && confirm("Снять запрет заявок со всех заблокированных адресов? Забаненные аккаунты останутся забаненными.")) act("DELETE", "/api/admin/suggest-bans", undefined, "Блоки по адресам сняты");
     if (d === "saveSp" || d === "addSp") {
       var body = { name: v(".sp-name", sp), url: v(".sp-url", sp), tg: v(".sp-tg", sp), descr: v(".sp-descr", sp), check: $(".sp-check", sp).checked };
       if (!body.name.trim()) return toast("Укажи название", true);
@@ -628,6 +708,7 @@
     var inp = e.target; if (inp.type !== "file") return;
     var d = inp.getAttribute("data-do");
     fileData(inp).then(function (data) {
+      if (d === "okSImg") act("POST", "/api/admin/suggestion/" + inp.closest("[data-s]").getAttribute("data-s") + "/approve", { img: data }, "Номинант добавлен с фото");
       if (d === "imgX") act("POST", "/api/admin/nominee/" + inp.closest("[data-x]").getAttribute("data-x") + "/image", { data: data }, "Фото загружено");
       if (d === "nomIcon") act("POST", "/api/admin/nomination/" + inp.closest("[data-n]").getAttribute("data-n") + "/icon", { data: data }, "Иконка номинации загружена");
       if (d === "spImg") act("POST", "/api/admin/sponsor/" + inp.closest("[data-sp]").getAttribute("data-sp") + "/image", { data: data }, "Картинка спонсора загружена");

@@ -135,6 +135,8 @@ addCol("users", "nick_lc", "TEXT DEFAULT ''");
 addCol("users", "pass_hash", "TEXT DEFAULT ''");
 addCol("users", "admin", "INTEGER DEFAULT 0");
 addCol("users", "banned", "INTEGER DEFAULT 0");
+addCol("suggestions", "ip", "TEXT DEFAULT ''");
+db.exec("CREATE TABLE IF NOT EXISTS suggest_bans(ip TEXT PRIMARY KEY, at INTEGER NOT NULL, note TEXT DEFAULT '')");
 addCol("votes", "ip_hash", "TEXT DEFAULT ''");
 db.exec(`CREATE TABLE IF NOT EXISTS reg_pending(
   email TEXT PRIMARY KEY, name TEXT NOT NULL, pass_hash TEXT NOT NULL, code_hash TEXT NOT NULL,
@@ -987,10 +989,11 @@ app.post("/api/suggest", needUser, limit("suggest", 15, 3600e3), (req, res) => {
   if (!name) return res.status(400).json({ error: "Укажи ник в Minecraft" });
   if (!yt) return res.status(400).json({ error: "Укажи ссылку на канал или соцсеть" });
   if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
+  if (req.user.banned || q("SELECT 1 FROM suggest_bans WHERE ip=?").get(req.ip || "")) return res.status(403).json({ error: "Заявки с этого аккаунта не принимаются" });
   const pending = q("SELECT COUNT(*) c FROM suggestions WHERE user_id=? AND status='new'").get(req.user.id).c;
   if (pending >= 20) return res.status(429).json({ error: "У тебя уже много заявок на проверке" });
-  q("INSERT INTO suggestions(user_id,nomination_id,name,mc,yt,comment,created_at) VALUES(?,?,?,?,?,?,?)")
-    .run(req.user.id, nomId, name, mc, yt, comment, now());
+  q("INSERT INTO suggestions(user_id,nomination_id,name,mc,yt,comment,created_at,ip) VALUES(?,?,?,?,?,?,?,?)")
+    .run(req.user.id, nomId, name, mc, yt, comment, now(), req.ip || "");
   res.json({ ok: true });
 });
 
@@ -1095,6 +1098,9 @@ function logLabel(req) {
   if (p === "/nomination") return `Создана номинация «${short(b.title)}»`;
   if ((m = p.match(/^\/group\/(\d+)$/))) return M === "DELETE" ? `Удалена группа ${logName("group", m[1])}` : `Изменена группа ${logName("group", m[1])}`;
   if (p === "/group") return `Создана группа «${short(b.title)}»`;
+  if ((m = p.match(/^\/suggestion\/(\d+)\/ban$/))) return `Бан автора заявки ${logName("suggestion", m[1])}${b.ip ? " + блок заявок с его адреса" : ""}`;
+  if (p === "/suggestions/dedupe") return "Убраны повторы в заявках";
+  if (p === "/suggest-bans") return "Сняты все блоки заявок по адресам";
   if ((m = p.match(/^\/suggestion\/(\d+)\/?(approve|reject)?$/))) return `Заявка ${logName("suggestion", m[1])}: ${m[2] === "approve" ? "одобрена" : m[2] === "reject" ? "отклонена" : "удалена"}`;
   if ((m = p.match(/^\/sponsor\/(\d+)\/?(image|banner)?$/))) {
     const s = logName("sponsor", m[1]);
@@ -1258,9 +1264,14 @@ admin.get("/overview", (req, res) => {
   }));
   st.sponsorsFull = kadroFirst(q("SELECT * FROM sponsors ORDER BY sort,id").all()).map(s => ({ ...s, imgUrl: imgUrl(s.img), bannerUrl: s.banner ? imgUrl(s.banner) : "", locked: s.id === kadroId() && !req.isOwner, kadro: s.id === kadroId() }));
   st.isOwner = !!req.isOwner;
-  st.suggestions = q(`SELECT s.*, n.title nomination, u.name user_name, u.username user_username, u.via user_via
+  st.suggestions = q(`SELECT s.id, s.user_id, s.nomination_id, s.name, s.mc, s.yt, s.comment, s.status, s.created_at,
+      n.title nomination, u.name user_name, u.username user_username, u.via user_via, u.banned user_banned,
+      CASE WHEN s.ip='' THEN 0 ELSE (SELECT COUNT(*) FROM suggestions s2 WHERE s2.ip=s.ip AND s2.status='new') END same_ip,
+      CASE WHEN s.ip='' THEN 0 ELSE (SELECT COUNT(DISTINCT s3.user_id) FROM suggestions s3 WHERE s3.ip=s.ip) END ip_accounts,
+      EXISTS(SELECT 1 FROM suggest_bans b WHERE b.ip=s.ip AND s.ip<>'') ip_banned
     FROM suggestions s LEFT JOIN nominations n ON n.id=s.nomination_id LEFT JOIN users u ON u.id=s.user_id
     ORDER BY s.status='new' DESC, s.created_at DESC LIMIT 500`).all();
+  st.suggestBans = q("SELECT COUNT(*) c FROM suggest_bans").get().c;
   st.byVia = q("SELECT COALESCE(NULLIF(via,''),'telegram') via, COUNT(*) c FROM users GROUP BY 1 ORDER BY 2 DESC").all();
   st.site = {
     event_at: getSetting("event_at", ""), event_title: getSetting("event_title", ""), stream_url: getSetting("stream_url", ""),
@@ -1596,16 +1607,64 @@ admin.delete("/group/:id", (req, res) => {
 });
 
 // Предложенные номинанты
-admin.post("/suggestion/:id/approve", (req, res) => {
+// Можно сразу с картинкой: img — файл (data:...), skin:true — скачать скин по нику из заявки
+admin.post("/suggestion/:id/approve", async (req, res) => {
   const s = q("SELECT * FROM suggestions WHERE id=?").get(int(req.params.id));
   if (!s || !s.nomination_id) return res.status(404).json({ error: "Нет такой заявки" });
+  if (s.status === "approved") return res.status(400).json({ error: "Эта заявка уже добавлена" });
+  let img = null, warn = "";
+  try {
+    if (req.body.img) img = saveImage(req.body.img);
+    else if (req.body.skin) { const r = await fetchSkin(str(req.body.nick, 16) || s.mc || s.name); img = { file: r.file, type: "skin", mcName: r.name }; }
+  } catch (e) { if (req.body.img) return res.status(400).json({ error: e.message }); warn = e.message; }
+  let id = 0;
   tx(() => {
     const sort = q("SELECT COALESCE(MAX(sort),0)+1 s FROM nominees WHERE nomination_id=?").get(s.nomination_id).s;
-    q("INSERT INTO nominees(nomination_id,name,mc,yt,sort) VALUES(?,?,?,?,?)").run(s.nomination_id, s.name, s.mc, s.yt, sort);
+    id = Number(q("INSERT INTO nominees(nomination_id,name,mc,yt,sort,img,img_type) VALUES(?,?,?,?,?,?,?)")
+      .run(s.nomination_id, s.name, s.mc || (img && img.mcName) || "", s.yt, sort, img ? img.file : "", img ? img.type : "").lastInsertRowid);
     q("UPDATE suggestions SET status='approved' WHERE id=?").run(s.id);
   });
-  res.json({ ok: true });
+  res.json({ ok: true, id, warn });
 });
+// Бан автора: аккаунт больше не голосует и не шлёт заявки, все его новые заявки удаляются.
+// ip:true — ещё и закрыть заявки с его адреса (против одного человека с кучей аккаунтов)
+admin.post("/suggestion/:id/ban", (req, res) => {
+  const s = q("SELECT * FROM suggestions WHERE id=?").get(int(req.params.id));
+  if (!s) return res.status(404).json({ error: "Нет такой заявки" });
+  const me = req.user ? req.user.id : 0;
+  if (s.user_id && s.user_id === me) return res.status(400).json({ error: "Себя заблокировать нельзя" });
+  const u = s.user_id ? q("SELECT admin FROM users WHERE id=?").get(s.user_id) : null;
+  if (u && u.admin) return res.status(400).json({ error: "Это админ — его не блокируем" });
+  let removed = 0;
+  tx(() => {
+    if (s.user_id) {
+      q("UPDATE users SET banned=1 WHERE id=?").run(s.user_id);
+      q("DELETE FROM sessions WHERE user_id=? AND admin=0").run(s.user_id);
+      removed += Number(q("DELETE FROM suggestions WHERE user_id=? AND status='new'").run(s.user_id).changes);
+    }
+    if (req.body.ip && s.ip) {
+      q("INSERT OR IGNORE INTO suggest_bans(ip,at,note) VALUES(?,?,?)").run(s.ip, now(), String(s.mc || s.name).slice(0, 32));
+      removed += Number(q("DELETE FROM suggestions WHERE ip=? AND status='new'").run(s.ip).changes);
+    }
+    if (s.status === "new") q("DELETE FROM suggestions WHERE id=?").run(s.id);
+  });
+  res.json({ ok: true, removed });
+});
+// Убрать повторы: одинаковый ник в одной номинации — оставляем самую раннюю заявку;
+// заявки на тех, кто уже есть в этой номинации, — тоже убираем
+admin.post("/suggestions/dedupe", (req, res) => {
+  const key = (x) => String(x.mc || x.name || "").trim().toLowerCase();
+  const have = {};
+  q("SELECT nomination_id, name, mc FROM nominees").all().forEach(n => { have[n.nomination_id + "|" + String(n.mc || "").trim().toLowerCase()] = 1; have[n.nomination_id + "|" + String(n.name || "").trim().toLowerCase()] = 1; });
+  const seen = {}, del = [];
+  q("SELECT id, nomination_id, name, mc FROM suggestions WHERE status='new' ORDER BY created_at, id").all().forEach(x => {
+    const k = x.nomination_id + "|" + key(x);
+    if (have[k] || seen[k]) del.push(x.id); else seen[k] = 1;
+  });
+  tx(() => del.forEach(id => q("DELETE FROM suggestions WHERE id=?").run(id)));
+  res.json({ ok: true, removed: del.length });
+});
+admin.delete("/suggest-bans", (req, res) => { const n = q("DELETE FROM suggest_bans").run().changes; res.json({ ok: true, removed: Number(n) }); });
 admin.post("/suggestion/:id/reject", (req, res) => {
   q("UPDATE suggestions SET status='rejected' WHERE id=?").run(int(req.params.id));
   res.json({ ok: true });

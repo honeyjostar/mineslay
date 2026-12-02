@@ -990,12 +990,25 @@ app.post("/api/suggest", needUser, limit("suggest", 15, 3600e3), (req, res) => {
   if (!yt) return res.status(400).json({ error: "Укажи ссылку на канал или соцсеть" });
   if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
   if (req.user.banned || q("SELECT 1 FROM suggest_bans WHERE ip=?").get(req.ip || "")) return res.status(403).json({ error: "Заявки с этого аккаунта не принимаются" });
-  // Антиспам: один аккаунт может предложить конкретного игрока в номинацию только один раз.
-  // Другие аккаунты того же игрока предложить могут. «Артем»/«Артём», регистр и пробелы не важны
+  // Антиспам: один аккаунт может предложить конкретного человека только ОДИН раз на весь сайт
+  // (в любую номинацию). Тот же человек = тот же ник ИЛИ та же ссылка на канал.
+  // Другие аккаунты этого человека предложить могут. «Артем»/«Артём», регистр, пробелы, хвосты ссылок (?si=…) не важны
   const nk = (x) => String(x || "").trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
-  const keys = [nk(mc), nk(name)].filter(Boolean);
-  const mine = q("SELECT name, mc FROM suggestions WHERE nomination_id=? AND user_id=?").all(nomId, req.user.id);
-  if (mine.some(r => [nk(r.mc), nk(r.name)].some(k => k && keys.includes(k)))) return res.status(409).json({ error: "Ты уже предлагал его в эту номинацию" });
+  const lk = (u) => {
+    u = String(u || "").trim(); if (!u) return "";
+    try {
+      const x = new URL(/^https?:\/\//i.test(u) ? u : "https://" + u);
+      const host = x.hostname.toLowerCase().replace(/^(www\.|m\.)/, "");
+      let path = decodeURIComponent(x.pathname).toLowerCase().replace(/\/+$/, "");
+      if (x.searchParams.get("v")) path += "?v=" + x.searchParams.get("v");
+      return host + path;
+    } catch (e) { return u.toLowerCase(); }
+  };
+  const keys = [nk(mc), nk(name)].filter(Boolean), link = lk(yt);
+  const prev = q(`SELECT s.name, s.mc, s.yt, n.title nom FROM suggestions s LEFT JOIN nominations n ON n.id=s.nomination_id
+    WHERE s.user_id=?`).all(req.user.id)
+    .find(r => [nk(r.mc), nk(r.name)].some(k => k && keys.includes(k)) || (link && lk(r.yt) === link));
+  if (prev) return res.status(409).json({ error: "Ты уже предлагал этого человека" + (prev.nom ? " (в номинацию «" + prev.nom + "»)" : "") + ". Одного человека можно предложить только один раз." });
   const pending = q("SELECT COUNT(*) c FROM suggestions WHERE user_id=? AND status='new'").get(req.user.id).c;
   if (pending >= 20) return res.status(429).json({ error: "У тебя уже много заявок на проверке" });
   q("INSERT INTO suggestions(user_id,nomination_id,name,mc,yt,comment,created_at,ip) VALUES(?,?,?,?,?,?,?,?)")

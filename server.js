@@ -990,16 +990,12 @@ app.post("/api/suggest", needUser, limit("suggest", 15, 3600e3), (req, res) => {
   if (!yt) return res.status(400).json({ error: "Укажи ссылку на канал или соцсеть" });
   if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
   if (req.user.banned || q("SELECT 1 FROM suggest_bans WHERE ip=?").get(req.ip || "")) return res.status(403).json({ error: "Заявки с этого аккаунта не принимаются" });
-  // Антиспам: один и тот же ник в одну номинацию принимается один раз (от кого угодно);
-  // если он уже стоит в номинации — тоже нет. «Артем»/«Артём», регистр и пробелы не важны
+  // Антиспам: один аккаунт может предложить конкретного игрока в номинацию только один раз.
+  // Другие аккаунты того же игрока предложить могут. «Артем»/«Артём», регистр и пробелы не важны
   const nk = (x) => String(x || "").trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
   const keys = [nk(mc), nk(name)].filter(Boolean);
-  const hit = (rows) => rows.some(r => [nk(r.mc), nk(r.name)].some(k => k && keys.includes(k)));
-  if (hit(q("SELECT name, mc FROM nominees WHERE nomination_id=?").all(nomId))) return res.status(409).json({ error: "Этот игрок уже есть в этой номинации" });
-  const before = q("SELECT name, mc, user_id, status FROM suggestions WHERE nomination_id=?").all(nomId);
-  if (hit(before.filter(r => r.user_id === req.user.id))) return res.status(409).json({ error: "Ты уже предлагал его в эту номинацию" });
-  if (hit(before.filter(r => r.status === "new"))) return res.status(409).json({ error: "Его уже предложили в эту номинацию — заявка на проверке" });
-  if (hit(before)) return res.status(409).json({ error: "Его уже предлагали в эту номинацию" });
+  const mine = q("SELECT name, mc FROM suggestions WHERE nomination_id=? AND user_id=?").all(nomId, req.user.id);
+  if (mine.some(r => [nk(r.mc), nk(r.name)].some(k => k && keys.includes(k)))) return res.status(409).json({ error: "Ты уже предлагал его в эту номинацию" });
   const pending = q("SELECT COUNT(*) c FROM suggestions WHERE user_id=? AND status='new'").get(req.user.id).c;
   if (pending >= 20) return res.status(429).json({ error: "У тебя уже много заявок на проверке" });
   q("INSERT INTO suggestions(user_id,nomination_id,name,mc,yt,comment,created_at,ip) VALUES(?,?,?,?,?,?,?,?)")

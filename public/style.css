@@ -692,38 +692,38 @@ html:has(.top.has-tk){scroll-padding-top:112px}
 .yt:hover{transform:translateY(-2px);filter:drop-shadow(0 0 6px rgba(230,33,23,.55));text-decoration:none}
 .yt-px{display:block;width:14px;height:28px;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.5))}
 
-/* ===== подземелье: слои камня с мерцающими рудами ===== */
+/* ===== фон под главным экраном: зимний лес → шахта → пещера Вардена =====
+   Каждая картинка «стоит» на экране (sticky), пока листаешь её зону; соседние зоны растворяются друг в друге. */
 main{position:relative}
 main>.sec{position:relative;z-index:1}
-.strata{position:absolute;left:0;right:0;top:100vh;bottom:0;z-index:0;display:flex;flex-direction:column;pointer-events:none;overflow:hidden}
-.band{position:relative;flex:1;background-repeat:repeat;background-size:480px 480px;image-rendering:pixelated}
-.band::before{content:"";position:absolute;inset:0}
-.band+.band{margin-top:-200px;-webkit-mask-image:linear-gradient(transparent,#000 200px);mask-image:linear-gradient(transparent,#000 200px)}
-.b-stone{-webkit-mask-image:linear-gradient(transparent,#000 260px);mask-image:linear-gradient(transparent,#000 260px);background-image:url(/bg/stone.webp)}
-.b-stone::before{background:rgba(9,13,11,.66)}
-.b-ores{background-image:url(/bg/ores.webp)}
-.b-ores::before{background:rgba(9,13,11,.38)}
-.b-deep{background-image:url(/bg/deep.webp)}
-.b-deep::before{background:rgba(9,13,11,.3)}
-.og,.os{position:absolute;inset:0;background-repeat:repeat;background-size:480px 480px;mix-blend-mode:screen;opacity:.35;will-change:opacity;animation-play-state:paused}
-.band.live .og,.band.live .os{animation-play-state:running}
-.og{animation:ore-pulse 6s ease-in-out infinite}
-.os{opacity:0;animation:ore-spark 9s linear infinite}
-.g-iron{background-image:url(/bg/stone-iron.webp);animation-duration:8s}
-.g-gold{background-image:url(/bg/ores-gold.webp);animation-duration:5.5s}
-.g-red{background-image:url(/bg/ores-red.webp);animation-duration:3.8s;animation-delay:-1.4s}
-.g-blue{background-image:url(/bg/ores-blue.webp);animation-duration:7s;animation-delay:-3s}
-.g-dia{background-image:url(/bg/deep-dia.webp);animation-duration:4.6s;animation-delay:-2s}
-.g-lava{background-image:url(/bg/deep-lava.webp);animation:lava-pulse 3.2s ease-in-out infinite}
-.s-gold{background-image:url(/bg/ores-gold-sp.webp);animation-duration:7.5s}
-.s-red{background-image:url(/bg/ores-red-sp.webp);animation-duration:11s;animation-delay:-4s}
-.s-blue{background-image:url(/bg/ores-blue-sp.webp);animation-duration:9.5s;animation-delay:-6s}
-.s-dia{background-image:url(/bg/deep-dia-sp.webp);animation-duration:6.5s;animation-delay:-2.5s}
-@keyframes ore-pulse{0%,100%{opacity:.18}50%{opacity:.75}}
-@keyframes lava-pulse{0%,100%{opacity:.45}40%{opacity:.85}60%{opacity:.6}}
-@keyframes ore-spark{0%,86%{opacity:0}88%{opacity:.95}90%{opacity:.25}92%{opacity:.85}95%,100%{opacity:0}}
-@media (max-width:760px){.band{background-size:320px 320px}.og,.os{background-size:320px 320px}.os{display:none}}
-@media (prefers-reduced-motion:reduce){.og{animation:none;opacity:.45}.os{display:none}}
+.strata{position:absolute;left:0;right:0;top:100vh;bottom:0;z-index:0;display:flex;flex-direction:column;pointer-events:none;overflow:hidden;overflow:clip;background:#06100d}
+.zone{position:relative;flex:1 1 0;min-height:100vh;-webkit-mask-image:linear-gradient(transparent,#000 30vh,#000 calc(100% - 30vh),transparent);mask-image:linear-gradient(transparent,#000 30vh,#000 calc(100% - 30vh),transparent)}
+.zone+.zone{margin-top:-30vh}
+.z-forest{flex-grow:1.15}.z-mine{flex-grow:.75}.z-cave{flex-grow:1.1}
+.zone:last-child{-webkit-mask-image:linear-gradient(transparent,#000 30vh);mask-image:linear-gradient(transparent,#000 30vh)}
+.zi{position:sticky;top:0;height:100vh;overflow:hidden;background:center/cover no-repeat}
+.z-forest .zi{background-image:url(/bg/z-forest.webp);background-position:50% 70%}
+.z-mine .zi{background-image:url(/bg/z-mine.webp)}
+.z-cave .zi{background-image:url(/bg/z-cave.webp);background-position:50% 80%}
+/* затемнение по центру — чтобы читался текст и карточки */
+.zi::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 58% 60% at 50% 50%,rgba(6,10,9,.5),rgba(6,10,9,.18) 72%,rgba(6,10,9,.05))}
+.z-mine .zi::after{background:radial-gradient(ellipse 56% 62% at 50% 52%,rgba(4,6,9,.72),rgba(4,6,9,.35) 70%,rgba(4,6,9,.15))}
+/* частицы: снег в лесу падает, искры скалка в пещере поднимаются */
+.zfx{position:absolute;inset:0;z-index:1;background-repeat:repeat;image-rendering:pixelated;animation-play-state:paused}
+.zone.live .zfx{animation-play-state:running}
+.snow-far{background-image:url(/bg/snow-far.webp);background-size:380px 380px;opacity:.7;animation:zf-fall 60s linear infinite}
+.snow-near{background-image:url(/bg/snow-near.webp);background-size:520px 520px;opacity:.85;animation:zf-fall2 26s linear infinite}
+.spark-far{background-image:url(/bg/spark-far.webp);background-size:420px 420px;opacity:.6;animation:zf-rise 50s linear infinite}
+.spark-near{background-image:url(/bg/spark-near.webp);background-size:560px 560px;opacity:.75;animation:zf-rise2 30s linear infinite;filter:drop-shadow(0 0 4px rgba(80,240,230,.8))}
+@keyframes zf-fall{from{background-position:0 0}to{background-position:40px 380px}}
+@keyframes zf-fall2{from{background-position:90px 0}to{background-position:30px 520px}}
+@keyframes zf-rise{from{background-position:0 0}to{background-position:-30px -420px}}
+@keyframes zf-rise2{from{background-position:60px 0}to{background-position:100px -560px}}
+@media (max-width:760px){
+  .z-forest .zi{background-image:url(/bg/z-forest-m.webp)}.z-mine .zi{background-image:url(/bg/z-mine-m.webp)}.z-cave .zi{background-image:url(/bg/z-cave-m.webp)}
+  .snow-far{background-size:260px 260px}.snow-near{background-size:360px 360px}.spark-far{background-size:280px 280px}.spark-near{background-size:380px 380px}
+}
+@media (prefers-reduced-motion:reduce){.zfx{animation:none}}
 /* читаемость заголовков разделов на камне */
 main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0,0,.65)}
 /* подвал полупрозрачный — сквозь него видно сланец */

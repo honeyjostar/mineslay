@@ -157,7 +157,7 @@
     renderTicker();
   }
 
-  // Подземелье под главным экраном: начинается сразу после видео; мерцание руд работает, только когда слой на экране
+  // Фон под главным экраном (лес → шахта → пещера): начинается сразу после видео; снег и искры двигаются, только когда зона на экране
   (function () {
     var st = $("#strata"), hero = $(".hero");
     if (!st || !hero) return;
@@ -165,8 +165,8 @@
     place(); window.addEventListener("resize", place); window.addEventListener("load", place);
     if ("IntersectionObserver" in window) {
       var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle("live", e.isIntersecting); }); }, { rootMargin: "200px 0px" });
-      $$(".band", st).forEach(function (b) { io.observe(b); });
-    } else $$(".band", st).forEach(function (b) { b.classList.add("live"); });
+      $$(".zone", st).forEach(function (b) { io.observe(b); });
+    } else $$(".zone", st).forEach(function (b) { b.classList.add("live"); });
   })();
 
   // Бегущая строка под шапкой: баннеры партнёров плывут справа налево по кругу (наведение — пауза)

@@ -729,9 +729,13 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 /* подвал полупрозрачный — сквозь него видно сланец */
 .foot{position:relative;z-index:1;background:rgba(10,14,12,.86)}
 /* самое дно: бедрок и перевёрнутый Незер */
-.abyss{position:relative;z-index:1;line-height:0;background:#0b0b0b}
-.abyss .bedrock{height:120px;background:url(/bg/bedrock.webp) 0 0/auto 120px repeat-x}
-.abyss .nether{display:block;width:100%;height:auto;min-height:220px;object-fit:cover}
+/* самый низ: портал в Незер — финал спуска (лес → шахта → пещера → портал) */
+.abyss{position:relative;z-index:1;height:clamp(300px,40vw,640px);background:#020103 url(/bg/z-portal.webp) 50% 62%/cover no-repeat;overflow:hidden}
+.abyss::before{content:"";position:absolute;inset:0;background:linear-gradient(#0a0e0c,rgba(10,14,12,.6) 10%,rgba(2,1,3,0) 32%)}
+.abyss .portal-glow{position:absolute;left:50%;top:62%;width:34%;height:70%;transform:translate(-50%,-50%);background:radial-gradient(ellipse,rgba(150,80,255,.35),transparent 65%);mix-blend-mode:screen;animation:portal-pulse 3.2s ease-in-out infinite}
+@keyframes portal-pulse{0%,100%{opacity:.45}50%{opacity:1}}
+@media (max-width:760px){.abyss{height:300px;background-image:url(/bg/z-portal-m.webp);background-size:auto 150%}.abyss .portal-glow{width:60%}}
+@media (prefers-reduced-motion:reduce){.abyss .portal-glow{animation:none}}
 /* боковые превью карусели — в пиксельных рамках-слотах, как ячейка инвентаря */
 .car .side{display:grid;place-items:center;width:150px;height:150px;padding:6px;opacity:.8;transform:scale(.9);
   background:rgba(26,35,31,.82);box-shadow:inset 3px 3px 0 #141d19,inset -3px -3px 0 #455d52,0 0 0 2px var(--line),4px 4px 0 rgba(0,0,0,.45);transition:opacity .2s,transform .2s}

@@ -423,6 +423,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .foot-nav a{color:var(--muted);text-decoration:none;font:400 16px var(--px)}
 .foot-nav a:hover{color:var(--text)}
 .foot .small{font-size:12px;opacity:.8}
+.foot-mail{font:400 15px var(--px);color:var(--muted)}
+.foot-mail a{color:var(--gold);text-decoration:none;white-space:nowrap}
+.foot-mail a:hover{text-decoration:underline}
 
 /* окна голосования */
 .dialog.wide{width:min(980px,100%)}

@@ -342,6 +342,21 @@ if (getSetting("sponsors_v3", "") !== "1") {
   }));
   setSetting("sponsors_v3", "1");
 }
+// разово (piratus_v1): новый спонсор «Пиратус» (Minecraft-сервер по One Piece) — встаёт перед Чайханой
+if (getSetting("piratus_v1", "") !== "1") {
+  if (!q("SELECT 1 FROM sponsors WHERE url LIKE '%protasmc%' OR name='Пиратус'").get()) {
+    const list = q("SELECT id,name,url FROM sponsors ORDER BY sort,id").all();
+    const at = list.findIndex(sp => /chaihana|чайхан|6YffBNyEnk/i.test(sp.name + " " + sp.url));
+    tx(() => {
+      const id = Number(q("INSERT INTO sponsors(name,descr,url,tg,check_sub,sort,img) VALUES(?,?,?,?,0,0,?)")
+        .run("Пиратус", "Minecraft-сервер по One Piece.", "https://t.me/protasmc", "@protasmc", "/sponsors/piratus.webp").lastInsertRowid);
+      const ids = list.map(sp => sp.id);
+      ids.splice(at >= 0 ? at : ids.length, 0, id);
+      ids.forEach((sid, i) => q("UPDATE sponsors SET sort=? WHERE id=?").run(i, sid));
+    });
+  }
+  setSetting("piratus_v1", "1");
+}
 // разово: ссылка Spotlight
 if (getSetting("links_v2", "") !== "1") {
   q("UPDATE sponsors SET url=? WHERE name='Spotlight' AND (url='' OR url='https://t.me/')").run("https://t.me/spotlight_smp");

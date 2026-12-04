@@ -96,7 +96,7 @@
     if (f.imgType === "wide") return '<img class="fig wide" src="' + esc(f.img) + '" alt="" loading="lazy" draggable="false" style="width:' + Math.round(h * 1.45) + 'px">';
     if (f.imgType !== "skin") return '<img class="fig portrait" src="' + esc(f.img) + '" alt="" loading="lazy" draggable="false" style="height:' + h + "px" + tr + '">';
     return '<canvas class="fig" data-skin="' + esc(f.img) + '" data-scale="' + scale + '" data-mode="' + (mode || "full") +
-      '" style="width:' + 16 * scale + "px;height:" + h + "px" + tr + '"></canvas>';
+      '" style="width:' + (mode === "full" || !mode ? 22 : 16) * scale + "px;height:" + h + "px" + tr + '"></canvas>';
   }
   document.addEventListener("load", function (e) {
     var im = e.target;

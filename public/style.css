@@ -425,11 +425,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .foot .small{font-size:12px;opacity:.8}
 .foot-mail{font:400 16px var(--px);color:var(--text)}
 .foot-mail .btn{margin-top:10px;display:inline-flex;width:auto;text-transform:none;white-space:nowrap;font-size:17px}
-.ad-slot{margin-top:22px;padding:26px 18px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center;border:2px solid rgba(233,162,15,.6);background:#0b1311 center/cover no-repeat;background-image:radial-gradient(ellipse at 50% 50%,rgba(233,162,15,.14),transparent 70%),linear-gradient(135deg,#1c1306,#0b1412 55%,#06201b);box-shadow:inset 0 0 40px rgba(0,0,0,.6),0 0 24px rgba(233,162,15,.12)}
-.ad-t{display:block;font:700 clamp(20px,3.4vw,40px) var(--px);color:var(--gold);text-transform:uppercase;letter-spacing:.05em;line-height:1.2;text-shadow:3px 3px 0 #3a2200,0 0 20px rgba(255,200,60,.4)}
-.ad-s{display:block;margin-top:8px;color:var(--text);opacity:.85;font:400 15px var(--px)}
-.ad-slot .ad-mail{display:inline-flex;width:auto;margin:0;text-transform:none;white-space:nowrap;font-size:19px;justify-content:center}
-@media (max-width:600px){.ad-slot .ad-mail,.foot-mail .btn{font-size:15px;padding-left:14px;padding-right:14px}}
+@media (max-width:600px){.foot-mail .btn{font-size:15px;padding-left:14px;padding-right:14px}}
 
 /* окна голосования */
 .dialog.wide{width:min(980px,100%)}
@@ -855,3 +851,9 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 @media (max-width:600px){.kd-strip{gap:10px;padding:10px}.kd-strip .kd-qr{height:96px}.kd-txt b{font-size:14px}.kd-bslogan{display:none}
   .kd-pop{left:8px;right:8px;max-width:none;bottom:74px}.kd-pop .kd-logo{width:44px;height:44px}}
 @media (prefers-reduced-motion:reduce){.kd-pop{transition:none}}
+
+.sp-ad{box-shadow:inset 0 0 0 3px rgba(233,162,15,.75),0 0 18px rgba(233,162,15,.15)}
+.sp-ad:hover{box-shadow:inset 0 0 0 3px #ffe17a,0 0 22px rgba(233,162,15,.3)}
+.sp .av.ad-av{width:84px;height:84px;font-size:46px;background:#e9a20f;color:#2a1400;box-shadow:inset 4px 4px 0 #ffe17a,inset -4px -4px 0 #94520a}
+.sp-ad b{color:var(--gold);font-size:18px}
+.sp-ad small.ad-mail{color:var(--text);font-weight:700;margin-top:6px}

@@ -430,7 +430,10 @@
       return '<a class="sp px" ' + spLink(s) + ">" +
         (s.required ? '<span class="req">обязательно</span>' : "") +
         spAv(s) + '<span><b>' + esc(s.name) + '</b><small>' + esc(s.descr) + "</small>" + (isDl(s.url) ? '<em class="dl">⬇ Скачать</em>' : "") + "</span></a>";
-    }).join("");
+    }).join("") +
+      // свободное место под рекламу — ведёт на почту для сотрудничества
+      '<a class="sp px sp-ad" href="mailto:mineslaysup000@gmail.com"><span class="av ad-av">+</span>' +
+      '<span><b>Тут могла быть ваша реклама</b><small class="ad-mail">mineslaysup000<wbr>@gmail.com</small></span></a>';
     // широкий логотип (баннер) показываем целиком, а не обрезанным квадратом
     $$(".av.img img").forEach(function (im) {
       var f = function () { if (im.naturalWidth > im.naturalHeight * 1.4) { im.parentNode.classList.add("wide"); var c = im.closest(".sp"); if (c) c.classList.add("sp-wide"); } };

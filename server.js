@@ -136,6 +136,7 @@ addCol("users", "pass_hash", "TEXT DEFAULT ''");
 addCol("users", "admin", "INTEGER DEFAULT 0");
 addCol("users", "banned", "INTEGER DEFAULT 0");
 addCol("suggestions", "ip", "TEXT DEFAULT ''");
+addCol("giveaway_entries", "tg", "TEXT DEFAULT ''");
 db.exec("CREATE TABLE IF NOT EXISTS suggest_bans(ip TEXT PRIMARY KEY, at INTEGER NOT NULL, note TEXT DEFAULT '')");
 addCol("votes", "ip_hash", "TEXT DEFAULT ''");
 db.exec(`CREATE TABLE IF NOT EXISTS reg_pending(
@@ -959,8 +960,11 @@ app.post("/api/giveaway/join", needUser, limit("giveaway", 20, 600e3), (req, res
   if (getSetting("giveaway_winner", "")) return res.status(403).json({ error: "Розыгрыш уже завершён" });
   const left = gwTasks(gw).filter(sp => !q("SELECT 1 FROM giveaway_tasks_done WHERE user_id=? AND sponsor_id=?").get(req.user.id, sp.id));
   if (left.length) return res.status(400).json({ error: "Сначала выполни условия: " + left.map(x => x.name).join(", "), needTasks: true });
+  // ник в Telegram — по нему у победителя проверяют подписки (в списке подписчиков / заявок канала)
+  const tg = String(req.body.tg || "").trim().replace(/^https?:\/\/(www\.)?t\.me\//i, "").replace(/^@/, "");
+  if (!/^[A-Za-z0-9_]{4,32}$/.test(tg)) return res.status(400).json({ error: "Укажи свой ник в Telegram (например, @nick) — по нему проверим подписки у победителя", needTg: true });
   if (!req.captchaOk) return res.status(428).json({ error: "Подтверди, что ты не бот", needCaptcha: true });
-  q("INSERT OR IGNORE INTO giveaway_entries(user_id,created_at) VALUES(?,?)").run(req.user.id, now());
+  q("INSERT INTO giveaway_entries(user_id,created_at,tg) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET tg=excluded.tg").run(req.user.id, now(), tg);
   res.json({ ok: true });
 });
 
@@ -1297,7 +1301,7 @@ admin.get("/overview", (req, res) => {
     support_url: getSetting("support_url", ""), tg_url: getSetting("tg_url", ""), vk_url: getSetting("vk_url", ""), yt_url: getSetting("yt_url", ""),
     jury_weight: Number(getSetting("jury_weight", "30")), results_public: getSetting("results_public", "0") === "1",
     about_slides: jsonSetting("about_slides", []), giveaway: jsonSetting("giveaway", {}),
-    giveaway_winner: getSetting("giveaway_winner", ""), giveaway_count: q("SELECT COUNT(*) c FROM giveaway_entries").get().c
+    giveaway_winner: getSetting("giveaway_winner", ""), giveaway_winner_tg: getSetting("giveaway_winner_tg", ""), giveaway_count: q("SELECT COUNT(*) c FROM giveaway_entries").get().c
   };
   st.stats = {
     users: q("SELECT COUNT(*) c FROM users").get().c,
@@ -1403,13 +1407,14 @@ admin.post("/site", (req, res) => {
 
 // Розыгрыш
 admin.post("/giveaway/draw", (req, res) => {
-  const r = q("SELECT u.name, u.username, u.via FROM giveaway_entries e JOIN users u ON u.id=e.user_id ORDER BY random() LIMIT 1").get();
+  const r = q("SELECT u.name, u.username, u.via, e.tg FROM giveaway_entries e JOIN users u ON u.id=e.user_id ORDER BY random() LIMIT 1").get();
   if (!r) return res.status(400).json({ error: "Пока никто не участвует" });
   setSetting("giveaway_winner", r.name + (r.username ? " (@" + r.username + ")" : ""));
+  setSetting("giveaway_winner_tg", r.tg || ""); // ник в Telegram — только для админов, на сайте не показываем
   res.json({ ok: true, winner: r });
 });
 admin.post("/giveaway/reset", (req, res) => {
-  setSetting("giveaway_winner", "");
+  setSetting("giveaway_winner", ""); setSetting("giveaway_winner_tg", "");
   if (req.body.clear) q("DELETE FROM giveaway_entries").run();
   res.json({ ok: true });
 });

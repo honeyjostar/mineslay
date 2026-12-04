@@ -317,7 +317,8 @@
         return '<label class="check" style="margin:0!important"><input type="checkbox" class="gw-task" value="' + sp.id + '"' + ((g.tasks || []).indexOf(sp.id) >= 0 ? " checked" : "") + "> " + esc(sp.name) + "</label>";
       }).join("") + "</div>" +
       '<p class="muted" style="font-size:13px;margin:6px 0 0">Сайт засчитывает переход по кнопке: проверить подписку на YouTube или скачивание Kadro технически нельзя. Перед вручением приза проверьте подписки у победителя.</p>' +
-      '<p class="muted" style="margin-top:10px">Участников: <b>' + S2.giveaway_count + "</b>" + (S2.giveaway_winner ? " · Победитель: <b style='color:var(--gold)'>" + esc(S2.giveaway_winner) + "</b>" : "") + "</p>" +
+      '<p class="muted" style="margin-top:10px">Участников: <b>' + S2.giveaway_count + "</b>" + (S2.giveaway_winner ? " · Победитель: <b style='color:var(--gold)'>" + esc(S2.giveaway_winner) + "</b>" +
+        (S2.giveaway_winner_tg ? " · Telegram: <a href='https://t.me/" + esc(S2.giveaway_winner_tg) + "' target='_blank' rel='noopener'>@" + esc(S2.giveaway_winner_tg) + "</a> — проверь, что он есть в подписчиках/заявках каналов; если нет — «Сбросить победителя» и выбери заново" : " · ник в Telegram не указан (участвовал до проверки)") : "") + "</p>" +
       '<div class="row"><button class="btn btn-gold btn-sm" type="button" data-do="gwDraw">Выбрать победителя случайно</button>' +
       (S2.giveaway_winner ? '<button class="btn btn-sm" type="button" data-do="gwReset">Сбросить победителя</button>' : "") + "</div></div>" +
       '<button class="btn btn-main" type="button" data-do="saveSite" style="position:sticky;bottom:12px">Сохранить всё на этой вкладке</button>';

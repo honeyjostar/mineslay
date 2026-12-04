@@ -354,33 +354,70 @@
     var allDone = tasks.every(function (t) { return t.done; });
     var list = tasks.length && !g.winner && !g.joined ? '<ol class="gw-tasks">' + tasks.map(function (t) {
       var verb = spCta(t) === "Скачать" ? "Скачай" : spCta(t) === "Зайти" ? "Зайди на" : "Подпишись на";
+      var ch = !t.done && gwCheck[t.id];
       return '<li class="' + (t.done ? "done" : "") + '">' + (t.img ? '<img src="' + esc(t.img) + '" alt="">' : "") +
         "<span>" + verb + " <b>" + esc(t.name) + "</b></span>" +
-        '<a class="btn btn-sm' + (t.done ? "" : " btn-main") + '" ' + spLink(t) + ' data-gwt="' + t.id + '">' + (t.done ? "✓ Готово" : spCta(t)) + "</a></li>";
+        '<a class="btn btn-sm' + (t.done ? "" : ch ? " gw-checking" : " btn-main") + '" ' + spLink(t) + ' data-gwt="' + t.id + '">' +
+        (t.done ? "✓ Готово" : ch ? "Проверяем… " + gwLeft(ch) : spCta(t)) + "</a></li>";
     }).join("") + "</ol>" : "";
+    var tgSaved = ""; try { tgSaved = localStorage.getItem("ms-gw-tg") || ""; } catch (e) {}
     var btn = g.winner ? '<p class="gw-win">Победитель: <b>' + esc(g.winner) + "</b></p>"
       : (g.joined ? '<p class="gw-ok">✓ Ты участвуешь. Удачи!</p>' :
+        (allDone ? '<label class="gw-tg"><span>Твой ник в Telegram — по нему проверим подписки, если выиграешь</span><input id="gwTg" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="40" placeholder="@nick" value="' + esc(tgSaved) + '"></label>' : "") +
         '<button class="btn btn-gold btn-xl" type="button" id="gwJoin"' + (allDone ? "" : ' disabled title="Сначала выполни условия"') + ">" +
         (allDone ? (loggedIn() ? "Участвовать" : "Войти и участвовать") : "Выполни условия выше") + "</button>");
     $("#gwBox").innerHTML = '<div class="gw-art" aria-hidden="true">' + iconSVG("trophy", 120) + '</div><div class="gw-txt"><h2>' + esc(g.title) + "</h2>" +
       (g.prize ? '<p class="gw-prize">' + esc(g.prize) + "</p>" : "") + "<p>" + esc(g.text) + "</p>" + list + btn + "</div>";
   }
-  // переход по ссылке условия — засчитываем (ссылка сама открывается в новой вкладке)
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest("[data-gwt]"); if (!a || !S || !S.giveaway) return;
-    var id = Number(a.getAttribute("data-gwt"));
+  // Переход по ссылке условия. Засчитываем не сразу: человек должен реально уйти в Telegram/YouTube
+  // (вкладка сайта скрыта хотя бы GW_AWAY мс), и пройти GW_WAIT мс с нажатия. Вернулся сразу — не засчитано.
+  var GW_WAIT = 15000, GW_AWAY = 4000, gwCheck = {}, gwTimer = 0;
+  function gwLeft(ch) { return Math.max(1, Math.ceil((GW_WAIT - (Date.now() - ch.t)) / 1000)); }
+  function gwAway(ch) { return ch.away + (ch.hid ? Date.now() - ch.hid : 0); }
+  function gwDone(id) {
     if (loggedIn()) api("POST", "/api/giveaway/task", { sponsorId: id });
     else { var p = gwPending(); if (p.indexOf(id) < 0) p.push(id); gwSavePending(p); }
     (S.giveaway.tasks || []).forEach(function (t) { if (t.id === id) t.done = true; });
-    setTimeout(renderGiveaway, 300);
+  }
+  function gwTick() {
+    var ids = Object.keys(gwCheck);
+    if (!ids.length) { clearInterval(gwTimer); gwTimer = 0; return; }
+    if (document.hidden) return; // считаем, когда человек вернулся на сайт
+    ids.forEach(function (k) {
+      var ch = gwCheck[k];
+      if (Date.now() - ch.t < GW_WAIT) return;
+      delete gwCheck[k];
+      if (gwAway(ch) >= GW_AWAY) gwDone(Number(k));
+      else toast("Не засчитано: открой канал, подпишись и вернись сюда", true);
+    });
+    renderGiveaway();
+  }
+  var gwLast = 0; // уход с сайта засчитываем только последнему нажатому условию — «нажал все три и ушёл один раз» не пройдёт
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { var ch = gwCheck[gwLast]; if (ch && !ch.hid) ch.hid = Date.now(); return; }
+    Object.keys(gwCheck).forEach(function (k) { var c = gwCheck[k]; if (c.hid) { c.away += Date.now() - c.hid; c.hid = 0; } });
+  });
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest("[data-gwt]"); if (!a || !S || !S.giveaway) return;
+    var id = Number(a.getAttribute("data-gwt"));
+    if ((S.giveaway.tasks || []).some(function (t) { return t.id === id && t.done; })) return;
+    if (!gwCheck[id]) gwCheck[id] = { t: Date.now(), away: 0, hid: 0 };
+    gwLast = id;
+    if (!gwTimer) gwTimer = setInterval(gwTick, 1000);
+    setTimeout(renderGiveaway, 50);
+  });
+  document.addEventListener("input", function (e) {
+    if (e.target && e.target.id === "gwTg") try { localStorage.setItem("ms-gw-tg", e.target.value.trim()); } catch (x) {}
   });
   function joinGiveaway() {
     if (!loggedIn()) return openLogin(joinGiveaway, { t: "giveaway" });
     var pend = gwPending();
     Promise.all(pend.map(function (id) { return api("POST", "/api/giveaway/task", { sponsorId: id }); })).then(function () {
       gwSavePending([]);
-      return api("POST", "/api/giveaway/join", {});
+      var tg = ""; try { tg = ($("#gwTg") && $("#gwTg").value.trim()) || localStorage.getItem("ms-gw-tg") || ""; } catch (e) {}
+      return api("POST", "/api/giveaway/join", { tg: tg });
     }).then(function (r) {
+      if (r.data.needTg) { toast(r.data.error, true); var i = $("#gwTg"); if (i) i.focus(); return; }
       if (r.data.needCaptcha) return openCaptcha(joinGiveaway);
       if (r.data.needTasks) { toast(r.data.error, true); return load(); }
       if (!r.ok) return toast(r.data.error || "Не получилось", true);

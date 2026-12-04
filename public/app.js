@@ -358,7 +358,7 @@
       return '<li class="' + (t.done ? "done" : "") + '">' + (t.img ? '<img src="' + esc(t.img) + '" alt="">' : "") +
         "<span>" + verb + " <b>" + esc(t.name) + "</b></span>" +
         '<a class="btn btn-sm' + (t.done ? "" : ch ? " gw-checking" : " btn-main") + '" ' + spLink(t) + ' data-gwt="' + t.id + '">' +
-        (t.done ? "✓ Готово" : ch ? "Проверяем… " + gwLeft(ch) : spCta(t)) + "</a></li>";
+        (t.done ? "✓ Готово" : ch ? '<i class="gw-spin" aria-hidden="true"></i>Проверяем' : spCta(t)) + "</a></li>";
     }).join("") + "</ol>" : "";
     var tgSaved = ""; try { tgSaved = localStorage.getItem("ms-gw-tg") || ""; } catch (e) {}
     var btn = g.winner ? '<p class="gw-win">Победитель: <b>' + esc(g.winner) + "</b></p>"
@@ -372,7 +372,6 @@
   // Переход по ссылке условия. Засчитываем не сразу: человек должен реально уйти в Telegram/YouTube
   // (вкладка сайта скрыта хотя бы GW_AWAY мс), и пройти GW_WAIT мс с нажатия. Вернулся сразу — не засчитано.
   var GW_WAIT = 15000, GW_AWAY = 4000, gwCheck = {}, gwTimer = 0;
-  function gwLeft(ch) { return Math.max(1, Math.ceil((GW_WAIT - (Date.now() - ch.t)) / 1000)); }
   function gwAway(ch) { return ch.away + (ch.hid ? Date.now() - ch.hid : 0); }
   function gwDone(id) {
     if (loggedIn()) api("POST", "/api/giveaway/task", { sponsorId: id });

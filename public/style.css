@@ -857,5 +857,3 @@ main>.sec h2,main>.sec .sub{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px rgba(0,0
 .sp .av.ad-av{width:84px;height:84px;font-size:46px;background:#e9a20f;color:#2a1400;box-shadow:inset 4px 4px 0 #ffe17a,inset -4px -4px 0 #94520a}
 .sp-ad b{color:var(--gold);font-size:18px}
 .sp-ad small.ad-mail{color:var(--text);font-weight:700;margin-top:6px}
-
-canvas.fig{filter:drop-shadow(4px 4px 0 rgba(0,0,0,.35))}

@@ -445,7 +445,7 @@
       '<div class="row" style="align-items:center"><div id="defFig" style="flex:none;min-width:0"></div><label class="btn">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp" data-do="defFig" hidden></label></div></div>' +
       '<div class="box"><div class="sub-h" style="margin-top:0">Выгрузка</div><p class="muted">Все голоса по номинациям — файл CSV, открывается в Excel.</p><a class="btn" href="/api/admin/export.csv">Скачать голоса (CSV)</a></div>';
     var f = D.defaultFig, box = $("#defFig");
-    if (f.imgType === "skin") { box.innerHTML = '<canvas style="width:88px;height:128px"></canvas>'; Skin.draw($("canvas", box), f.img, 4, "full"); }
+    if (f.imgType === "skin") { box.innerHTML = '<canvas style="width:64px;height:128px"></canvas>'; Skin.draw($("canvas", box), f.img, 4, "full"); }
     else box.innerHTML = '<img src="' + esc(f.img) + '" alt="" style="height:140px">';
 
   }
